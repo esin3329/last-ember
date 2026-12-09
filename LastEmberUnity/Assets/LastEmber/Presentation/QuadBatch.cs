@@ -141,8 +141,14 @@ namespace LastEmber.UnityClient
                 return;
             }
 
-            mesh.SetVertexBufferData(verts, 0, 0, quads * 4, 0, Flags);
-            mesh.SetSubMesh(0, new SubMeshDescriptor(0, quads * 6, MeshTopology.Triangles), Flags);
+            int vertexCount = quads * 4;
+            mesh.SetVertexBufferData(verts, 0, 0, vertexCount, 0, Flags);
+            // DontRecalculateBounds skips the submesh's bounds and vertex range.
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, quads * 6, MeshTopology.Triangles)
+            {
+                bounds = mesh.bounds,
+                vertexCount = vertexCount,
+            }, Flags);
             meshRenderer.enabled = true;
         }
 

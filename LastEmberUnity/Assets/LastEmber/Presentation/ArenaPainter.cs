@@ -596,18 +596,17 @@ namespace LastEmber.UnityClient
         {
             if (!showPlayer) return;
             Player p = sim.Player;
-            // 피격 무적 중에는 깜빡인다
-            bool blink = p.Iframes > 0 && ((int)(time * 20f) & 1) == 0;
-            if (blink) return;
+            // 무적 상태는 실루엣으로 표시하되 플레이어를 숨기지 않는다.
+            bool flash = p.DashT > 0 || (p.Iframes > 0 && ((int)(time * 20f) & 1) == 0);
             float fx = (float)p.Fx, fy = (float)p.Fy;
             if (player == null)
             {
-                Disc(mid, px, py, (float)Defs.PlayerR, p.DashT > 0 ? White : new Color32(255, 241, 207, 255));
+                Disc(mid, px, py, (float)Defs.PlayerR, flash ? White : new Color32(255, 241, 207, 255));
                 Disc(mid, px + fx * 5f, py + fy * 5f, 3.5f, new Color32(255, 122, 26, 255));
                 return;
             }
 
-            if (p.DashT > 0)
+            if (flash)
             {
                 SpriteQuad(playerFlash, px, py, fx, fy, PlayerSpriteSize, PlayerSpritePivot, White);
                 return;

@@ -1,19 +1,21 @@
-// Web Audio 효과음과 음악. 경고음은 WAV, 배경음은 MP3, 나머지는 실시간 합성한다.
+// Web Audio 효과음과 음악. 경고음, 천둥, 배경음은 파일로 재생하고 나머지는 실시간 합성한다.
 // 같은 소리가 한 프레임에 수십 번 울리지 않도록 소리별 최소 간격을 둔다.
 
 import fuseUrl from '../assets/audio/bomber-fuse.wav';
 import chargeUrl from '../assets/audio/boss-charge.wav';
 import musicUrl from '../assets/audio/arena-loop.mp3';
+import thunderUrl from '../assets/audio/chain-thunder.mp3';
 
 type Wave = OscillatorType;
-const WARNING_URLS = { fuse: fuseUrl, charge: chargeUrl };
+const SFX_URLS = { fuse: fuseUrl, charge: chargeUrl, thunder: thunderUrl };
+type Sample = keyof typeof SFX_URLS;
 
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private last = new Map<string, number>();
-  private warnings: Partial<Record<keyof typeof WARNING_URLS, AudioBuffer>> = {};
+  private samples: Partial<Record<Sample, AudioBuffer>> = {};
   private musicBuffer: AudioBuffer | null = null;
   private musicGain: GainNode | null = null;
   private musicPlaying = false;
@@ -42,15 +44,15 @@ export class Sfx {
       this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-      for (const kind of ['fuse', 'charge'] as const) {
-        void fetch(WARNING_URLS[kind])
+      for (const kind of ['fuse', 'charge', 'thunder'] as const) {
+        void fetch(SFX_URLS[kind])
           .then((response) => {
-            if (!response.ok) throw new Error(`Warning audio: ${response.status}`);
+            if (!response.ok) throw new Error(`Sound effect: ${response.status}`);
             return response.arrayBuffer();
           })
           .then((bytes) => this.ctx!.decodeAudioData(bytes))
-          .then((buffer) => { this.warnings[kind] = buffer; })
-          .catch(() => { /* 파일을 읽지 못하면 합성 경고음 사용 */ });
+          .then((buffer) => { this.samples[kind] = buffer; })
+          .catch(() => { /* 파일을 읽지 못하면 해당 효과음을 합성한다 */ });
       }
       void fetch(musicUrl)
         .then((response) => {
@@ -170,10 +172,25 @@ export class Sfx {
     }
   }
   chain(): void {
-    if (this.gate('chain', 0.08)) {
+    if (!this.gate('chain', 0.38)) return;
+    const buffer = this.samples.thunder;
+    if (!buffer) {
       this.hiss(0.12, 0.14, 5200, 2);
       this.tone('sawtooth', 1500, 280, 0.1, 0.04);
+      return;
     }
+    const ctx = this.ctx!;
+    const at = ctx.currentTime;
+    const length = Math.min(buffer.duration, 0.68);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.42, at);
+    // 타격은 즉시 들리고 잔향은 빠르게 줄여 연속 발동 시 다른 효과음을 덮지 않는다.
+    gain.gain.setValueAtTime(0.42, at + length * 0.3);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + length);
+    source.connect(gain).connect(this.master!);
+    source.start(at, 0, length);
   }
   enemyShoot(): void {
     if (this.gate('eshoot', 0.12)) this.tone('square', 240, 160, 0.1, 0.04);
@@ -189,9 +206,9 @@ export class Sfx {
     if (!this.gate('warn', 0.5)) return;
     for (let i = 0; i < 3; i++) this.tone('sawtooth', 110, 104, 0.32, 0.16, i * 0.4);
   }
-  warning(kind: keyof typeof WARNING_URLS): void {
+  warning(kind: Exclude<Sample, 'thunder'>): void {
     if (!this.gate(kind, kind === 'fuse' ? 0.25 : 0.5)) return;
-    const buffer = this.warnings[kind];
+    const buffer = this.samples[kind];
     if (!buffer) {
       this.warn();
       return;

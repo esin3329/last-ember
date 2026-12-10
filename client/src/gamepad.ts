@@ -1,6 +1,7 @@
 // 게임패드 입력 (W3C Standard Gamepad 매핑 전용).
 // 시뮬레이션 입력은 이동 8방향 + 대시 + 선택(0~2)뿐이므로, 스틱·D-pad는 키보드와 같은 -1|0|1 축으로 양자화하고
 // 대시/선택/일시정지는 "눌린 순간"(edge)만 콜백으로 낸다. 폴링 횟수와 무관하게 한 번 누른 것은 정확히 한 번만 나간다.
+// 메뉴 화면에서는 대시/선택 대신 포커스 이동(방향)과 확인(A)을 낸다.
 // DOM에 의존하지 않아 Node에서 가짜 패드로 시험할 수 있다. 실제 폴링은 keyboard.ts가 한다.
 
 export interface PadButtonLike {
@@ -23,6 +24,14 @@ export interface GamepadHandlers {
   pause(): void;
   /** 사용 중이던 패드가 사라졌을 때(한 번만). 이동 축은 이미 0으로 돌아가 있다. */
   disconnect(): void;
+  /** 열려 있는 메뉴 화면의 식별자, 플레이 중이면 null. 바뀌면 누르고 있던 방향은 놓을 때까지 무시한다. */
+  surface?(): unknown;
+  /** 메뉴에서 방향을 새로 눌렀을 때: 아래·오른쪽 1, 위·왼쪽 -1 */
+  navigate?(delta: 1 | -1): void;
+  /** 메뉴에서 A를 누른 순간 */
+  confirm?(): void;
+  /** 버튼이나 방향을 새로 눌렀을 때 (마지막에 쓴 입력 장치 판별용) */
+  activity?(): void;
 }
 
 // Standard Gamepad 버튼 번호
@@ -77,6 +86,9 @@ export class GamepadInput {
   private seedNext = false;
   private engaged = false;
   private dir = -1;
+  private surface: unknown = null;
+  private holdMove = false; // 화면이 바뀐 뒤 방향이 중립으로 돌아오기를 기다리는 중
+  private navDir = 0;
 
   private readonly h: GamepadHandlers;
 
@@ -98,6 +110,12 @@ export class GamepadInput {
 
   poll(pads: ArrayLike<PadLike | null> | null | undefined): void {
     const list = pads ?? [];
+
+    const surface = this.h.surface?.() ?? null;
+    if (surface !== this.surface) {
+      this.surface = surface;
+      this.holdMove = true;
+    }
 
     if (this.activeIndex >= 0) {
       const cur = list[this.activeIndex];
@@ -122,22 +140,46 @@ export class GamepadInput {
 
     const pad = list[this.activeIndex] as PadLike;
     this.readMove(pad);
+    // 세로 입력이 우선: 아래·오른쪽 1, 위·왼쪽 -1, 중립 0
+    let dir = (this.my || this.mx) as -1 | 0 | 1;
+    if (this.holdMove) {
+      if (dir === 0) this.holdMove = false;
+      this.mx = 0;
+      this.my = 0;
+      dir = 0;
+    }
+    const turned = dir !== 0 && dir !== this.navDir ? dir : 0;
+    this.navDir = dir;
+    if (surface !== null) {
+      this.mx = 0;
+      this.my = 0;
+    }
 
-    const now = this.prev.slice();
+    const was = this.prev;
+    const now = was.slice();
     for (let i = 0; i < BUTTON_COUNT; i++) now[i] = isDown(pad.buttons[i]);
+    this.prev = now;
 
     if (this.seedNext) {
       this.seedNext = false;
-    } else {
-      const was = this.prev;
+      return;
+    }
+    const pressed = (b: number): boolean => now[b] && !was[b];
+    if (turned !== 0 || now.some((_, b) => pressed(b))) this.h.activity?.();
+
+    if (surface === null) {
       if (DASH_BUTTONS.some((b) => now[b]) && !DASH_BUTTONS.some((b) => was[b])) this.h.dash();
       for (let c = 0; c < CHOICE_BUTTONS.length; c++) {
-        const b = CHOICE_BUTTONS[c];
-        if (now[b] && !was[b]) this.h.choice(c);
+        if (pressed(CHOICE_BUTTONS[c])) this.h.choice(c);
       }
-      if (now[BTN_START] && !was[BTN_START]) this.h.pause();
+      if (pressed(BTN_START)) this.h.pause();
+    } else if (pressed(BTN_START)) {
+      this.h.pause();
+    } else if (turned !== 0) {
+      this.h.navigate?.(turned);
+    } else if (pressed(BTN_A)) {
+      this.h.confirm?.();
     }
-    this.prev = now;
   }
 
   private detach(): void {
@@ -149,6 +191,7 @@ export class GamepadInput {
     this.my = 0;
     this.engaged = false;
     this.dir = -1;
+    this.navDir = 0;
   }
 
   private readMove(pad: PadLike): void {

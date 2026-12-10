@@ -15,10 +15,15 @@ import runnerUrl from '../assets/sprites/runtime/runner.png';
 import tankUrl from '../assets/sprites/runtime/tank.png';
 import shooterUrl from '../assets/sprites/runtime/shooter.png';
 import floorUrl from '../assets/environment/runtime/arena-floor.png';
-import type { Fx } from './fx.ts';
+import { type Fx, boltAlpha } from './fx.ts';
 
 const KIND_COLOR = ['#ff5d73', '#ffa24d', '#b388ff', '#4de2c5', '#ff4fd8', '#ffe14d'];
 const ELITE_COLOR = '#ffd23f';
+// 연쇄 번개는 청록, 진화(뇌신)는 HUD의 진화 금색
+const BOLT_STYLE = {
+  base: { halo: '#1fb8ff', mid: '#5fe0ff', core: '#eafcff', width: 1, node: 5 },
+  evo: { halo: '#ff9d1f', mid: '#ffd23f', core: '#fffbe0', width: 1.45, node: 7 },
+};
 const PLAYER_SPRITE_SIZE = PLAYER_R * 4.7;
 const PLAYER_SPRITE_PIVOT = 0.605;
 export const kindColor = (k: number): string => KIND_COLOR[k];
@@ -137,6 +142,7 @@ export class Renderer {
   private glowGem = glowSprite('#5df2c0', 32);
   private glowElite = glowSprite(ELITE_COLOR, 128);
   private glowLance = glowSprite('#ffd23f');
+  private glowBolt = glowSprite('#38cfff');
   private playerSprite = loadSprite(playerUrl);
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private enemySprites = [
@@ -172,6 +178,89 @@ export class Renderer {
     // 화면 비율이 달라도 보이는 월드 범위가 1200x700(세로 화면은 700x1200)을 넘지 않게 한다.
     // 대각선 절반이 스폰 링 반지름(720)보다 짧아서 적이 화면 안에서 생겨나 보이지 않는다.
     this.zoom = this.w >= this.h ? Math.max(this.w / 1200, this.h / 700) : Math.max(this.w / 700, this.h / 1200);
+  }
+
+  /** 연쇄 번개: 번짐 → 줄기 → 심 순서로 긋고, 시작점과 맞은 대상에 표시를 남긴다. */
+  private drawBolts(fx: Fx): void {
+    if (!fx.bolts.length) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const b of fx.bolts) {
+      const style = b.evo ? BOLT_STYLE.evo : BOLT_STYLE.base;
+      const alpha = boltAlpha(b);
+      const { path, forks, pts } = b;
+      const w = style.width;
+      const n = style.node;
+
+      ctx.beginPath();
+      ctx.moveTo(path[0], path[1]);
+      for (let i = 2; i < path.length; i += 2) ctx.lineTo(path[i], path[i + 1]);
+      for (let i = 0; i < forks.length; i += 6) {
+        ctx.moveTo(forks[i], forks[i + 1]);
+        ctx.lineTo(forks[i + 2], forks[i + 3]);
+        ctx.lineTo(forks[i + 4], forks[i + 5]);
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = style.halo;
+      ctx.globalAlpha = 0.24 * alpha;
+      ctx.lineWidth = 10 * w;
+      ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = style.mid;
+      ctx.globalAlpha = 0.85 * alpha;
+      ctx.lineWidth = 3.6 * w;
+      ctx.stroke();
+      ctx.strokeStyle = style.core;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 1.4 * w;
+      ctx.stroke();
+
+      // 대상의 국소 광원
+      const glow = b.evo ? this.glowLance : this.glowBolt;
+      const size = n * 8;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.7 * alpha;
+      for (let i = 2; i < pts.length; i += 2) ctx.drawImage(glow, pts[i] - size / 2, pts[i + 1] - size / 2, size, size);
+      ctx.globalCompositeOperation = 'source-over';
+
+      // 대상마다 한 번 퍼지는 고리, 시작점은 큰 빈 고리로 구분한다
+      const ring = n * (1.2 + (1 - b.life / b.max));
+      ctx.beginPath();
+      for (let i = 2; i < pts.length; i += 2) {
+        ctx.moveTo(pts[i] + ring, pts[i + 1]);
+        ctx.arc(pts[i], pts[i + 1], ring, 0, Math.PI * 2);
+      }
+      ctx.moveTo(pts[0] + n * 3.2, pts[1]);
+      ctx.arc(pts[0], pts[1], n * 3.2, 0, Math.PI * 2);
+      ctx.strokeStyle = style.mid;
+      ctx.globalAlpha = 0.9 * alpha;
+      ctx.lineWidth = 1.6 * w;
+      ctx.stroke();
+
+      // 접점: 기본은 원, 진화는 네 갈래 별
+      ctx.beginPath();
+      for (let i = 2; i < pts.length; i += 2) {
+        const x = pts[i];
+        const y = pts[i + 1];
+        if (b.evo) {
+          const r = n * 1.4;
+          ctx.moveTo(x, y - r);
+          ctx.quadraticCurveTo(x, y, x + r, y);
+          ctx.quadraticCurveTo(x, y, x, y + r);
+          ctx.quadraticCurveTo(x, y, x - r, y);
+          ctx.quadraticCurveTo(x, y, x, y - r);
+        } else {
+          ctx.moveTo(x + n * 0.65, y);
+          ctx.arc(x, y, n * 0.65, 0, Math.PI * 2);
+        }
+      }
+      ctx.fillStyle = style.core;
+      ctx.globalAlpha = alpha;
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   draw(s: SimState, fx: Fx, o: DrawOptions): void {
@@ -343,25 +432,6 @@ export class Renderer {
     }
     ctx.globalAlpha = 1;
 
-    // 연쇄 번개: 매 프레임 지그재그를 새로 만들어 떨리게 한다
-    if (fx.bolts.length) {
-      ctx.beginPath();
-      for (const b of fx.bolts) {
-        const pts = b.pts;
-        ctx.moveTo(pts[0], pts[1]);
-        for (let i = 2; i < pts.length; i += 2) {
-          const mx = (pts[i - 2] + pts[i]) / 2 + (Math.random() - 0.5) * 26;
-          const my = (pts[i - 1] + pts[i + 1]) / 2 + (Math.random() - 0.5) * 26;
-          ctx.lineTo(mx, my);
-          ctx.lineTo(pts[i], pts[i + 1]);
-        }
-      }
-      ctx.strokeStyle = '#fff27a';
-      ctx.lineWidth = 3;
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-    }
-
     for (const q of fx.particles) {
       ctx.globalAlpha = q.life / q.max;
       ctx.fillStyle = q.color;
@@ -480,6 +550,9 @@ export class Renderer {
       ctx.fillStyle = e.elite ? ELITE_COLOR : KIND_COLOR[Kind.Tank];
       ctx.fillRect(x - w / 2, y - e.r - 12, w * Math.max(0, e.hp / e.maxHp), e.elite ? 6 : 4);
     }
+
+    // 적 위에 그려야 어느 대상에 꽂혔는지 보인다
+    this.drawBolts(fx);
 
     // 보물 상자 본체
     for (const c of s.chests) {

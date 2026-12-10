@@ -5,7 +5,8 @@
 
 - 클라이언트: Canvas 2D, Web Audio (런타임 의존성 0개, 번들 gzip 약 20KB)
 - 서버: Node.js 24 기본 모듈만 사용 (`node:http`, `node:sqlite`, `node:worker_threads`)
-- 플레이어·적 6종·전장 배경·강화 아이콘 14종은 PNG, 점화·돌진 경고음은 WAV, 반복 배경음은 MP3를 사용하고, 나머지 전투 그래픽과 효과음은 코드로 생성
+- 플레이어·적 6종·전장 배경·강화 아이콘 14종은 PNG, 점화·돌진 경고음은 WAV, 반복 배경음과 연쇄 번개 천둥은 MP3를 사용하고, 나머지 전투 그래픽과 효과음은 코드로 생성
+  - 웹판 천둥 효과음: [ElevenLabs](https://elevenlabs.io/sound-effects/thunderclap)의 “Sharp bass lightning thunderclap”. 상업적 배포 전에는 해당 음원의 사용 조건을 확인하세요.
 
 **[바로 플레이](https://esin3329.github.io/last-ember/)** · **[Cloudflare 미러](https://last-ember-bib.pages.dev/)** — 두 주소는 랭킹 서버 없는 정적 배포입니다. 랭킹을 테스트하려면 [Linux VM에서 호스팅](#linux-vm에서-랭킹-호스팅)하세요.
 

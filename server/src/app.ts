@@ -2,7 +2,7 @@
 // 메모리 DB로 그대로 띄울 수 있다.
 //
 // 구간 랭킹(v7) 흐름. 모든 쓰기 요청은 같은 사이트의 HttpOnly 세션 쿠키로 소유권을 확인한다.
-//   1. POST /api/runs                       판 발급. 0번 구간 시드만 공개한다.
+//   1. POST /api/runs?version=N             판 발급. 0번 구간 시드만 공개한다. version은 반드시 보낸다.
 //   2. (클라이언트가 구간 하나를 플레이하며 입력 프레임을 기록)
 //   3. POST /api/runs/:id/segments/:index   구간 입력을 서버에 저장(확정). 응답으로 다음 구간 시드를 받는다.
 //                                           확정되기 전에는 다음 구간 시드를 알 수 없다.
@@ -70,6 +70,12 @@ const MAX_BODY = 4 * 1024;
 // 최대 RLE: 프레임마다 최장 6바이트("127,1,")와 결과 필드.
 const MAX_FINAL_BODY = MAX_RUN_FRAMES * 6 + MAX_BODY;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * 버전 없이 순위표를 읽는 클라이언트는 v3까지의 빌드(구 Unity·웹)뿐이므로 그 규칙의 기록을 준다.
+ * 현재 버전을 올려도 이 값은 바꾸지 않는다.
+ */
+const UNVERSIONED_BOARD_VERSION = 3;
 
 /** 구간을 플레이하는 데 최소한 걸려야 하는 시간 비율과 여유. 실제 60Hz보다 빠른 제출을 막는다. */
 const MIN_SEGMENT_RATIO = 0.9;
@@ -211,7 +217,8 @@ export function createApp(deps: AppDeps): Server {
 
     if (method === 'POST' && path === '/api/runs') {
       requireSameSite(req);
-      const version = Number(url.searchParams.get('version') ?? SIM_VERSION);
+      // 버전을 보내지 않는 구 빌드는 받은 판을 버리므로, 속도 제한·세션·발급 한도를 쓰기 전에 거절한다.
+      const version = Number(url.searchParams.get('version'));
       const rules = rulesFor(version);
       if (!rules) throw new HttpError(400, 'unknown_version');
       if (!issueLimit.take(ip, now())) throw new HttpError(429, 'rate_limited');
@@ -247,7 +254,7 @@ export function createApp(deps: AppDeps): Server {
       if (!readLimit.take(ip, now())) throw new HttpError(429, 'rate_limited');
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
       // 이전 버전의 기록도 version 쿼리로 조회할 수 있다.
-      const version = Number(url.searchParams.get('version') ?? SIM_VERSION);
+      const version = Number(url.searchParams.get('version') ?? UNVERSIONED_BOARD_VERSION);
       const replayable = rulesFor(version) !== null;
       if (!replayable && !RETIRED_SIM_VERSIONS.includes(version)) throw new HttpError(400, 'unknown_version');
       const rows = store.leaderboard(version, limit).map((r, i) => ({

@@ -9,6 +9,7 @@ import { parseShutdownTimeoutMs } from '../src/config.ts';
 import { RANKED_LIMITS } from '../src/ranked.ts';
 import { Store } from '../src/store.ts';
 import { parseTrustProxyConfig } from '../src/trustedProxy.ts';
+import { ISSUE_PATH } from './rankedClient.ts';
 
 const sessionLimit = RANKED_LIMITS.ipNewSessions;
 
@@ -36,7 +37,7 @@ async function withApp(hops: number | undefined, run: (base: string) => Promise<
 }
 
 async function issue(base: string, forwardedFor: string): Promise<{ status: number }> {
-  const response = await fetch(`${base}/api/runs`, {
+  const response = await fetch(base + ISSUE_PATH, {
     method: 'POST',
     headers: { 'X-Forwarded-For': forwardedFor },
   });
@@ -162,7 +163,7 @@ test('중복 XFF 헤더와 공백은 전송 순서의 오른쪽 주소를 사용
   await withApp(1, async (base) => {
     for (let i = 0; i < sessionLimit; i++) {
       const status = await new Promise<number>((resolve, reject) => {
-        const req = request(`${base}/api/runs`, {
+        const req = request(base + ISSUE_PATH, {
           method: 'POST',
           headers: ['Host', new URL(base).host, 'X-Forwarded-For', `203.0.113.${i}`, 'X-Forwarded-For', ' 198.51.100.10 '],
         }, (res) => {

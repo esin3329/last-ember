@@ -79,7 +79,8 @@ namespace LastEmber.UnityClient
         public async Task<IssueOutcome> IssueAsync(CancellationToken ct)
         {
             if (baseUrl == null) return IssueOutcome.Offline(RankedErrors.Offline);
-            HttpReply r = await SendAsync("POST", "/api/runs", "{}", IssueTimeoutMs, true, true, ct);
+            string path = "/api/runs?version=" + SupportedSimVersion.ToString(CultureInfo.InvariantCulture);
+            HttpReply r = await SendAsync("POST", path, "{}", IssueTimeoutMs, true, true, ct);
             if (r == null) return IssueOutcome.Offline(RankedErrors.Network);
             if (r.Status == 201)
             {
@@ -198,15 +199,18 @@ namespace LastEmber.UnityClient
             return await SubmitAsync(id, name, score, checksum, ct);
         }
 
-        /// <summary>상위 기록. 서버 없음/실패는 null.</summary>
+        /// <summary>이 빌드와 같은 규칙 버전의 상위 기록. 서버 없음/실패/다른 버전의 응답은 null.</summary>
         public async Task<BoardEntry[]> BoardAsync(CancellationToken ct, int limit = 10)
         {
             if (baseUrl == null) return null;
             int n = Math.Max(1, Math.Min(50, limit));
-            HttpReply r = await SendAsync("GET", "/api/leaderboard?limit=" + n.ToString(CultureInfo.InvariantCulture), null, ReadTimeoutMs, false, false, ct);
+            string path = "/api/leaderboard?version=" + SupportedSimVersion.ToString(CultureInfo.InvariantCulture)
+                + "&limit=" + n.ToString(CultureInfo.InvariantCulture);
+            HttpReply r = await SendAsync("GET", path, null, ReadTimeoutMs, false, false, ct);
             if (r == null || r.Status != 200) return null;
             BoardReply board = FromJson<BoardReply>(r.Body);
-            return board == null ? null : board.entries;
+            // 다른 규칙의 점수를 이 빌드의 순위표처럼 보여 주지 않는다.
+            return board == null || board.simVersion != SupportedSimVersion ? null : board.entries;
         }
 
         /// <summary>검증된 판의 리플레이(v6 또는 v7). 없음/실패/형식 불량/폐기한 버전은 null.</summary>
@@ -242,6 +246,7 @@ namespace LastEmber.UnityClient
         internal class BoardReply
         {
             public BoardEntry[] entries;
+            public int simVersion;
         }
 
         /// <summary>

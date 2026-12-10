@@ -29,8 +29,15 @@
     },
     {
       "key": "arena-floor",
-      "prompt": "Use case: stylized-concept. Asset type: one seamless repeating top-down floor texture for LAST EMBER, a neon arcade survival game. A square texture made of nearly black deep-navy matte stone or alloy with extremely subtle broad polygonal wear and a few very faint blue cracks. Flat orthographic directly overhead, perfectly uniform illumination, no gradients, no vignette, no center motif, no directional lighting. Low contrast, dark values approximately #080b13 through #101827. Seamless/tileable on all four edges with matching edges. Mostly broad quiet flat areas, sparing surface variation that stays unobtrusive at 512px tile size. Intended beneath many tiny glowing orange, magenta and turquoise gameplay objects. No grid lines, symbols, writing, floor props, walls, bright highlights, particles, holes, raised objects, borders or watermark. Fill the complete opaque square.",
-      "transparent_background": false
+      "prompt": "Square, seamless 4-way wrapping orthographic top-down texture atlas tile of an ancient carved obsidian arena pavement, one unbroken full-bleed material. Premium stylized hand-painted 2D game environment for LAST EMBER. Interlocking irregular basalt slabs mixed with ancient angular machined alloy insets, short chisel scars, subtle recessed bevels, broad flat facets of midnight blue #0b1020 to #182238, seams #070a14, cool #1f2d4a facet lips. Very occasional tiny dormant ember microcracks #3b1c14–#5c2816. Quiet, distributed detail with clearly legible plate geometry, flat uniform lighting, restrained cool highlights, no center motif, no vignette, no perspective, no objects, no writing or watermark. Shapes continue through edges, tile to infinity, no tile border.",
+      "transparent_background": false,
+      "processing": "Minimum-error overlap quilting on both axes, compressed highlights, matched edge texels. Runtime: periodic Lanczos resize, opaque indexed PNG."
+    },
+    {
+      "key": "menu-bg",
+      "prompt": "Create a cinematic 16:9 wide landscape full-bleed videogame environment painting for LAST EMBER. The abyssal volcanic sanctum: a ruined processional causeway of black volcanic glass descends toward a distant broken circular sanctuary, fractured monumental basalt architecture fading into a magenta-violet horizon aura, a few filament-thin ember fissures echo the path to its vanishing point, sparse windblown embers. Rich painterly geometric facets and sharp material edges, layered silhouettes, graphic stylized indie game key art, selective orange rim light against deep navy. Composition: activity concentrated in middle horizon and lower central path; left and right calm dark low-contrast shadow masses behind menu panels, breathtaking sense of depth. No text, lettering, logos, UI, figures or watermark. 2048x1152 landscape.",
+      "transparent_background": false,
+      "processing": "Centered 16:9 crop. Runtime: Lanczos resize to 1600x900, optimized progressive JPEG, quality 86."
     }
   ]
 }

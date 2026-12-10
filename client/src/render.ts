@@ -7,6 +7,7 @@
 
 import { ARENA, BOMBER, BOSS_CHARGE, DT, Kind, PLAYER_R, Up } from '../../shared/defs.ts';
 import { type SimState, orbitBlades, orbitRadius } from '../../shared/sim.ts';
+import { MOTE_COUNT, computeMote, createMote } from './arenaBackdrop.ts';
 import bossUrl from '../assets/sprites/runtime/abyssal-core.png';
 import bomberUrl from '../assets/sprites/runtime/bomber.png';
 import playerUrl from '../assets/sprites/runtime/player-ember-v2.png';
@@ -154,6 +155,9 @@ export class Renderer {
     { ...loadSprite(bomberUrl), scale: 2.5, pivot: 0.5 },
   ];
   private floorPattern: CanvasPattern | null = null;
+  private abyssGrad: CanvasGradient | null = null;
+  private abyssH = 0;
+  private mote = createMote();
   private blades: number[] = [];
   drawn = 0; // 마지막 프레임에 실제로 그린 적 수 (디버그 표시용)
 
@@ -280,9 +284,27 @@ export class Renderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    ctx.fillStyle = '#04050a';
+    let bg = this.abyssGrad;
+    if (!bg || this.abyssH !== this.canvas.height) {
+      bg = ctx.createLinearGradient(0, 0, 0, this.canvas.height);
+      bg.addColorStop(0, '#03040a');
+      bg.addColorStop(1, '#080a18');
+      this.abyssGrad = bg;
+      this.abyssH = this.canvas.height;
+    }
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(scale, 0, 0, scale, (this.w / 2) * this.dpr - camX * scale, (this.h / 2) * this.dpr - camY * scale);
+
+    // 바깥 보라빛 오라 (프레임 바깥쪽으로 번지는 층)
+    ctx.strokeStyle = '#6e46e6';
+    for (let i = 0; i < 4; i++) {
+      const wdt = 20 + i * 36;
+      ctx.globalAlpha = 0.05 - i * 0.01;
+      ctx.lineWidth = wdt * 2;
+      ctx.strokeRect(0, 0, ARENA, ARENA);
+    }
+    ctx.globalAlpha = 1;
 
     // 바닥과 격자
     ctx.imageSmoothingEnabled = false;
@@ -300,9 +322,61 @@ export class Renderer {
       ctx.moveTo(Math.max(0, vx0), y);
       ctx.lineTo(Math.min(ARENA, vx1), y);
     }
-    ctx.strokeStyle = 'rgba(120,140,255,0.07)';
+    ctx.strokeStyle = 'rgba(120,145,255,0.045)';
     ctx.lineWidth = 1;
     ctx.stroke();
+
+    // 중앙 동심 링 + 방위 눈금
+    const C = ARENA / 2;
+    ctx.strokeStyle = '#8296ff';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) {
+      const r = 160 + i * 190;
+      ctx.globalAlpha = 0.14 - i * 0.02;
+      ctx.beginPath();
+      ctx.arc(C, C, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(150,165,255,0.12)';
+    ctx.beginPath();
+    for (let k = 0; k < 4; k++) {
+      const dx = k === 0 ? 1 : k === 2 ? -1 : 0;
+      const dy = k === 1 ? 1 : k === 3 ? -1 : 0;
+      ctx.moveTo(C + dx * 130, C + dy * 130);
+      ctx.lineTo(C + dx * 190, C + dy * 190);
+    }
+    ctx.stroke();
+
+    // 사분면 마커
+    ctx.strokeStyle = 'rgba(150,165,255,0.07)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let mx = 480; mx <= 1920; mx += 1440) {
+      for (let my = 480; my <= 1920; my += 1440) {
+        ctx.moveTo(mx - 28, my);
+        ctx.lineTo(mx + 28, my);
+        ctx.moveTo(mx, my - 28);
+        ctx.lineTo(mx, my + 28);
+        ctx.moveTo(mx + 14, my);
+        ctx.arc(mx, my, 14, 0, Math.PI * 2);
+      }
+    }
+    ctx.stroke();
+
+    // 떠다니는 먼지 입자
+    const reduced = this.reducedMotion.matches;
+    ctx.fillStyle = '#9aa8ff';
+    for (let i = 0; i < MOTE_COUNT; i++) {
+      const m = computeMote(i, o.time, ARENA, reduced, this.mote);
+      if (m.x < vx0 || m.x > vx1 || m.y < vy0 || m.y > vy1) continue;
+      ctx.globalAlpha = m.alpha;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
     ctx.strokeStyle = '#5468ff';
     ctx.lineWidth = 4;
     ctx.strokeRect(0, 0, ARENA, ARENA);

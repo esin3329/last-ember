@@ -153,6 +153,8 @@ $('guide-summary').addEventListener('keydown', (e) => {
 $('evo-list').replaceChildren(
   ...evolutionRecipes().map((r) => {
     const li = document.createElement('li');
+    // 짧은 화면에서 패드·키보드로도 포커스를 옮겨 가며 끝까지 읽을 수 있게 한다.
+    li.tabIndex = 0;
     li.style.setProperty('--c', r.color);
     const name = document.createElement('strong');
     name.textContent = r.evolved;

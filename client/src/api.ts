@@ -38,7 +38,7 @@ export interface SubmitOk {
 export interface ReplayData {
   seed: number;
   simVersion: number;
-  /** v3: 구간 1, 2, ...의 시드. v2는 빈 배열. */
+  /** v7: 구간 1, 2, ...의 시드. v6는 빈 배열. */
   segmentSeeds: number[];
   name: string;
   score: number;

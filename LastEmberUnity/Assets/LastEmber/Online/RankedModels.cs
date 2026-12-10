@@ -101,7 +101,7 @@ namespace LastEmber.UnityClient
     }
 
     /// <summary>
-    /// 검증된 판의 리플레이. simVersion 2는 구간 시드가 없고(segmentSeeds 빈 배열), 3은 구간 1, 2, ...의 시드가 들어 있다.
+    /// 검증된 판의 리플레이. simVersion 6은 구간 시드가 없고(segmentSeeds 빈 배열), 7은 구간 1, 2, ...의 시드가 들어 있다.
     /// inputs는 [code, count, ...] RLE 쌍이다.
     /// </summary>
     [Serializable]

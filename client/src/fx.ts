@@ -2,6 +2,8 @@
 // 시뮬레이션 결과에 영향을 주지 않으므로 여기서는 Math.random과 실제 프레임 시간을 써도 된다.
 // 파티클은 미리 만들어 둔 풀을 재사용해서 플레이 중 가비지가 생기지 않게 한다.
 
+import { MAX_ENEMIES } from '../../shared/sim.ts';
+
 export interface Particle {
   x: number; y: number; vx: number; vy: number;
   life: number; max: number; size: number; color: string;
@@ -23,7 +25,7 @@ export interface Bolt {
 }
 
 export const MAX_BOLTS = 8; // 동시에 남는 번개 수 (고배속 리플레이 대비)
-export const MAX_BOLT_LINKS = 16; // 한 번에 그리는 도약 수 (뇌신 13명보다 넉넉하게)
+export const MAX_BOLT_LINKS = MAX_ENEMIES; // 한 번에 그리는 도약 수 (모든 적을 이어도 잘리지 않게)
 export const MAX_LINK_SEGMENTS = 7;
 const BOLT_SEGMENT = 24; // 꺾임 간격(px)
 

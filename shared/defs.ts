@@ -1,15 +1,14 @@
 // 데이터 테이블. 수치 조정은 이 파일만 고치면 된다.
 // 주의: 값을 바꾸면 기존 리플레이와 호환되지 않으므로 SIM_VERSION을 올려야 한다.
 
-// 규칙 버전.
-//  v2: 시드 하나로 판 전체를 진행한다(구 랭킹 리플레이, 오프라인 플레이).
-//  v3: 60프레임마다 서버가 다음 구간 시드를 발급한다(기존 클라이언트 기본값).
-//  v4: 180프레임마다 구간 시드를 전환한다(이전 웹 랭킹).
-//  v5: 웹 랭킹은 발급 시드 하나로 플레이하고, 판 종료 후 입력 전체를 검증한다.
-// 게임 수치는 같지만 구간 시드 전환이 다르므로 순위표는 버전별로 분리한다.
-export const SIM_VERSION = 3;
-export const LEGACY_SIM_VERSION = 2;
-export const WEB_SIM_VERSION = 5;
+// 규칙 버전. 게임 수치나 구간 시드 방식이 다르면 점수를 비교할 수 없으므로 순위표는 버전별로 분리한다.
+//  v6: 시드 하나로 판 전체를 진행한다(웹 랭킹, 오프라인 플레이). 판 종료 후 입력 전체를 검증한다.
+//  v7: 60프레임마다 서버가 다음 구간 시드를 발급한다(Unity).
+//  v2~v5: 연쇄 번개에 대상 수 제한이 있던 이전 수치. 이 엔진으로는 재생도 검증도 할 수 없다.
+export const SIM_VERSION = 7;
+export const WEB_SIM_VERSION = 6;
+/** 이전 수치로 기록된 버전. 순위표는 조회할 수 있지만 리플레이는 지원하지 않는다. */
+export const RETIRED_SIM_VERSIONS: readonly number[] = [2, 3, 4, 5];
 
 /**
  * 구간 길이: sim.step()을 부른 횟수, 즉 입력 프레임 수 기준이다. 60프레임은 보통 약 1초다.
@@ -17,13 +16,11 @@ export const WEB_SIM_VERSION = 5;
  * 서버는 RLE 입력의 프레임 수만으로 구간 완료를 검증할 수 있다.
  */
 export const SEGMENT_FRAMES = 60;
-const WEB_SEGMENT_FRAMES = 180;
 
-/** 버전별 규칙. 모르는 버전이면 null. segmentFrames가 0이면 구간 시드 전환이 없다. */
+/** 이 엔진으로 실행할 수 있는 버전의 규칙. 모르거나 폐기한 버전이면 null. segmentFrames가 0이면 구간 시드 전환이 없다. */
 export function rulesFor(version: number): { segmentFrames: number } | null {
-  if (version === LEGACY_SIM_VERSION || version === WEB_SIM_VERSION) return { segmentFrames: 0 };
+  if (version === WEB_SIM_VERSION) return { segmentFrames: 0 };
   if (version === SIM_VERSION) return { segmentFrames: SEGMENT_FRAMES };
-  if (version === 4) return { segmentFrames: WEB_SEGMENT_FRAMES };
   return null;
 }
 
@@ -170,7 +167,6 @@ export const NOVA = {
 };
 export const CHAIN = {
   cd: [96, 90, 84, 76, 68],
-  jumps: [3, 4, 5, 6, 8],
   dmg: [15, 19, 23, 28, 34],
   range: 380,
   jumpRange: 175,
@@ -180,7 +176,7 @@ export const CHAIN = {
 export const SUNLANCE = { dmgMul: 1.25, pierceAdd: 2, blastR: 64, blastMul: 0.6 };
 export const TEMPEST = { blades: 6, radius: 108, dmgMul: 1.25, eraseR: 24 };
 export const BLOOM = { radiusMul: 1.25, healPerHit: 0.8, healMax: 14 };
-export const THUNDER = { jumps: 12, dmgMul: 1.2, cdMul: 0.8, stun: 36 };
+export const THUNDER = { dmgMul: 1.2, cdMul: 0.8, stun: 36 };
 
 export interface UpgradeMeta {
   name: string;
@@ -206,7 +202,7 @@ export const UPGRADE_META: readonly UpgradeMeta[] = [
   },
   {
     name: '연쇄 번개', icon: 'ϟ', color: '#fff27a', weapon: true, evo: false,
-    desc: (l) => `적 ${CHAIN.jumps[l - 1] + 1}명에게 튀는 번개 · 피해 ${CHAIN.dmg[l - 1]}`,
+    desc: (l) => `가까운 적에게 계속 튀는 번개 · 피해 ${CHAIN.dmg[l - 1]}`,
   },
   { name: '화력', icon: '▲', color: '#ff7a6b', weapon: false, evo: false, desc: (l) => `모든 피해 +${l * 12}%` },
   { name: '가속', icon: '»', color: '#8dffb0', weapon: false, evo: false, desc: (l) => `무기 재사용 대기 -${l * 8}%` },
@@ -228,6 +224,6 @@ export const UPGRADE_META: readonly UpgradeMeta[] = [
   },
   {
     name: '뇌신', icon: '☇', color: '#fff7b0', weapon: true, evo: true,
-    desc: () => `연쇄 번개 진화 · 적 ${THUNDER.jumps + 1}명 · 맞은 적은 잠시 마비`,
+    desc: () => `연쇄 번개 진화 · 피해 +${Math.round((THUNDER.dmgMul - 1) * 100)}% · 재사용 대기 -${Math.round((1 - THUNDER.cdMul) * 100)}% · 맞은 적은 잠시 마비`,
   },
 ];

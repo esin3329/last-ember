@@ -1,8 +1,13 @@
 // 랭킹(v3) 테스트용 브라우저 흉내: 세션 쿠키를 보관하고, 봇이 구간 단위로 서버와 주고받으며 한 판을 플레이한다.
 
 import assert from 'node:assert/strict';
+import { SIM_VERSION } from '../../shared/defs.ts';
 import { resultOf } from '../../shared/sim.ts';
 import { BotRun } from '../../shared/test/helpers.ts';
+
+/** 구간 방식(Unity) 클라이언트의 발급·순위표 경로. */
+export const ISSUE_PATH = `/api/runs?version=${SIM_VERSION}`;
+export const BOARD_PATH = `/api/leaderboard?version=${SIM_VERSION}`;
 
 export interface Reply {
   status: number;
@@ -50,8 +55,8 @@ export interface Played {
  * 발급 → 구간 플레이 → 구간 확정을 마지막 구간까지 반복한다. 구간마다 실제 플레이 시간만큼 시계를 돌린다.
  * stopAfter를 주면 그 수만큼 구간을 확정하고 멈춘다(최종 구간을 보내지 않음).
  */
-export async function playRanked(browser: Browser, clock: Clock, stopAfter = Infinity, version?: number): Promise<Played> {
-  const issued = await browser.api('POST', version === undefined ? '/api/runs' : `/api/runs?version=${version}`);
+export async function playRanked(browser: Browser, clock: Clock, stopAfter = Infinity): Promise<Played> {
+  const issued = await browser.api('POST', ISSUE_PATH);
   assert.equal(issued.status, 201, JSON.stringify(issued.json));
   const runId = issued.json.runId as string;
   const bot = new BotRun(issued.json.seed, issued.json.segmentFrames);

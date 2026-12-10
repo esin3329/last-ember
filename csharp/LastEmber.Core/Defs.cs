@@ -54,17 +54,18 @@ namespace LastEmber.Core
 
     public static class Defs
     {
-        // 규칙 버전. shared/defs.ts와 같다. v2는 구간 시드 없음, v3(랭킹)는 SegmentFrames마다 RNG를 새 시드로 맞춘다.
-        public const int SimVersion = 3;
-        public const int LegacySimVersion = 2;
+        // 규칙 버전. shared/defs.ts와 같다. v6는 구간 시드 없음(웹 랭킹·오프라인), v7(랭킹)은 SegmentFrames마다 RNG를 새 시드로 맞춘다.
+        // v2~v5는 이전 수치라서 이 코어로는 재생할 수 없다.
+        public const int SimVersion = 7;
+        public const int SingleSeedSimVersion = 6;
 
         /// <summary>구간 길이. Step() 호출 수(입력 프레임) 기준(60프레임은 보통 약 1초)이며 시뮬레이션 틱과 다르다.</summary>
         public const int SegmentFrames = 60;
 
-        /// <summary>버전별 구간 길이. 모르는 버전이면 -1.</summary>
+        /// <summary>버전별 구간 길이. 모르거나 폐기한 버전이면 -1.</summary>
         public static int SegmentFramesFor(int version)
         {
-            return version == LegacySimVersion ? 0 : version == SimVersion ? SegmentFrames : -1;
+            return version == SingleSeedSimVersion ? 0 : version == SimVersion ? SegmentFrames : -1;
         }
 
         public const int TickRate = 60;
@@ -164,7 +165,6 @@ namespace LastEmber.Core
         public const double NovaKb = 300;
 
         public static readonly int[] ChainCd = { 96, 90, 84, 76, 68 };
-        public static readonly int[] ChainJumps = { 3, 4, 5, 6, 8 };
         public static readonly double[] ChainDmg = { 15, 19, 23, 28, 34 };
         public const double ChainRange = 380;
         public const double ChainJumpRange = 175;
@@ -184,7 +184,6 @@ namespace LastEmber.Core
         public const double BloomHealPerHit = 0.8;
         public const double BloomHealMax = 14;
 
-        public const int ThunderJumps = 12;
         public const double ThunderDmgMul = 1.2;
         public const double ThunderCdMul = 0.8;
         public const int ThunderStun = 36;

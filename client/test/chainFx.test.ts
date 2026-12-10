@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { THUNDER } from '../../shared/defs.ts';
+import { MAX_ENEMIES } from '../../shared/sim.ts';
 import { Fx, MAX_BOLT_LINKS, MAX_BOLTS, MAX_LINK_SEGMENTS, boltAlpha } from '../src/fx.ts';
 
 /** n번 도약하는 앵커 목록. 링크 길이는 넉넉히 길게 잡아 꺾임 상한에 닿게 한다. */
@@ -42,8 +42,8 @@ test('진화 번개만 곁가지를 갖는다', () => {
 
 test('발사 한 번의 도형 수와 동시에 남는 번개 수에 상한이 있다', () => {
   const fx = new Fx();
-  assert.ok(MAX_BOLT_LINKS >= THUNDER.jumps + 1, '정상적인 뇌신은 잘리지 않아야 한다');
-  for (let i = 0; i < MAX_BOLTS + 5; i++) fx.bolt(anchors(100), true);
+  assert.ok(MAX_BOLT_LINKS >= MAX_ENEMIES, '모든 적을 잇는 연쇄도 잘리지 않아야 한다');
+  for (let i = 0; i < MAX_BOLTS + 5; i++) fx.bolt(anchors(MAX_ENEMIES + 10), true);
   assert.equal(fx.bolts.length, MAX_BOLTS);
   for (const b of fx.bolts) {
     assert.equal(b.pts.length, (MAX_BOLT_LINKS + 1) * 2);

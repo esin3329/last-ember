@@ -1,0 +1,14 @@
+# Cloudflare Pages 응답 헤더. GitHub Pages는 이 파일을 읽지 않는다.
+# assets/의 파일은 이름에 내용 해시가 붙으므로 오래 보관해도 된다.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# 아래는 같은 이름으로 내용이 바뀌므로 매번 재검증한다.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache

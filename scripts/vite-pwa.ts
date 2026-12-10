@@ -6,8 +6,19 @@ import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 
-// 게임 실행에 필요 없는 파일: 서비스 워커 자신, 링크 미리보기용 대표 이미지.
-const EXCLUDE = new Set(['sw.js', 'last-ember-cover.png']);
+// 게임 실행에 필요 없는 파일: 서비스 워커 자신, 링크 미리보기용 대표 이미지, 크롤러용 robots.txt,
+// 홈 화면 설치 때만 OS가 받아 가는 아이콘. _headers는 Cloudflare Pages가 설정으로 읽고 제공하지 않아(404)
+// precache에 들어가면 서비스 워커 설치 전체가 실패한다.
+const EXCLUDE = new Set([
+  'sw.js',
+  '_headers',
+  'robots.txt',
+  'last-ember-cover.png',
+  'icons/apple-touch-icon.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
+]);
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));

@@ -1,15 +1,14 @@
 // 데이터 테이블. 수치 조정은 이 파일만 고치면 된다.
 // 주의: 값을 바꾸면 기존 리플레이와 호환되지 않으므로 SIM_VERSION을 올려야 한다.
 
-// 규칙 버전.
-//  v2: 시드 하나로 판 전체를 진행한다(구 랭킹 리플레이, 오프라인 플레이).
-//  v3: 60프레임마다 서버가 다음 구간 시드를 발급한다(기존 클라이언트 기본값).
-//  v4: 180프레임마다 구간 시드를 전환한다(이전 웹 랭킹).
-//  v5: 웹 랭킹은 발급 시드 하나로 플레이하고, 판 종료 후 입력 전체를 검증한다.
-// 게임 수치는 같지만 구간 시드 전환이 다르므로 순위표는 버전별로 분리한다.
-export const SIM_VERSION = 3;
-export const LEGACY_SIM_VERSION = 2;
-export const WEB_SIM_VERSION = 5;
+// 규칙 버전. 게임 수치나 구간 시드 방식이 다르면 점수를 비교할 수 없으므로 순위표는 버전별로 분리한다.
+//  v6: 시드 하나로 판 전체를 진행한다(웹 랭킹, 오프라인 플레이). 판 종료 후 입력 전체를 검증한다.
+//  v7: 60프레임마다 서버가 다음 구간 시드를 발급한다(버전을 지정하지 않는 클라이언트의 기본값, Unity).
+//  v2~v5: 연쇄 번개에 대상 수 제한이 있던 이전 수치. 이 엔진으로는 재생도 검증도 할 수 없다.
+export const SIM_VERSION = 7;
+export const WEB_SIM_VERSION = 6;
+/** 이전 수치로 기록된 버전. 순위표는 조회할 수 있지만 리플레이는 지원하지 않는다. */
+export const RETIRED_SIM_VERSIONS: readonly number[] = [2, 3, 4, 5];
 
 /**
  * 구간 길이: sim.step()을 부른 횟수, 즉 입력 프레임 수 기준이다. 60프레임은 보통 약 1초다.
@@ -17,13 +16,11 @@ export const WEB_SIM_VERSION = 5;
  * 서버는 RLE 입력의 프레임 수만으로 구간 완료를 검증할 수 있다.
  */
 export const SEGMENT_FRAMES = 60;
-const WEB_SEGMENT_FRAMES = 180;
 
-/** 버전별 규칙. 모르는 버전이면 null. segmentFrames가 0이면 구간 시드 전환이 없다. */
+/** 이 엔진으로 실행할 수 있는 버전의 규칙. 모르거나 폐기한 버전이면 null. segmentFrames가 0이면 구간 시드 전환이 없다. */
 export function rulesFor(version: number): { segmentFrames: number } | null {
-  if (version === LEGACY_SIM_VERSION || version === WEB_SIM_VERSION) return { segmentFrames: 0 };
+  if (version === WEB_SIM_VERSION) return { segmentFrames: 0 };
   if (version === SIM_VERSION) return { segmentFrames: SEGMENT_FRAMES };
-  if (version === 4) return { segmentFrames: WEB_SEGMENT_FRAMES };
   return null;
 }
 

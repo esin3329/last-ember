@@ -229,7 +229,7 @@ namespace LastEmber.UnityClient
         {
             finished = true;
             var value = sim.Result();
-            lastReplay = new ReplayData { seed = seed, simVersion = sim.SegmentFrames == 0 ? Defs.LegacySimVersion : Defs.SimVersion, segmentSeeds = seeds.ToArray(), inputs = recorded.Runs.ToArray(), score = value.Score };
+            lastReplay = new ReplayData { seed = seed, simVersion = sim.SegmentFrames == 0 ? Defs.SingleSeedSimVersion : Defs.SimVersion, segmentSeeds = seeds.ToArray(), inputs = recorded.Runs.ToArray(), score = value.Score };
             int best = Mathf.Max(PlayerPrefs.GetInt("last-ember-best"), value.Score);
             PlayerPrefs.SetInt("last-ember-best", best);
             PlayerPrefs.Save();

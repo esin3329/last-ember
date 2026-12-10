@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads';
 import type { ReplayRules } from '../../shared/replay.ts';
 import type { RunResult } from '../../shared/sim.ts';
 
-/** rules를 생략하면 v2 규칙(구간 시드 없음)으로 재실행한다. */
+/** rules를 생략하면 v6 규칙(구간 시드 없음)으로 재실행한다. */
 export type VerifyFn = (seed: number, runs: number[], rules?: ReplayRules) => Promise<RunResult>;
 
 interface Job {

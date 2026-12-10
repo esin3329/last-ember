@@ -25,7 +25,6 @@ namespace LastEmber.UnityClient
     public sealed class RankedApi
     {
         public const int SupportedSimVersion = Defs.SimVersion;
-        const int LegacySimVersion = Defs.LegacySimVersion;
 
         // 웹 api.ts와 같은 시간 예산.
         const int IssueTimeoutMs = 2000;
@@ -210,7 +209,7 @@ namespace LastEmber.UnityClient
             return board == null ? null : board.entries;
         }
 
-        /// <summary>검증된 판의 리플레이(v2 또는 v3). 없음/실패/형식 불량은 null.</summary>
+        /// <summary>검증된 판의 리플레이(v6 또는 v7). 없음/실패/형식 불량/폐기한 버전은 null.</summary>
         public async Task<ReplayData> ReplayAsync(string id, CancellationToken ct)
         {
             if (baseUrl == null || !IsRunId(id)) return null;
@@ -218,7 +217,7 @@ namespace LastEmber.UnityClient
             if (r == null || r.Status != 200) return null;
             ReplayData replay = FromJson<ReplayData>(r.Body);
             if (replay == null) return null;
-            if (replay.simVersion != LegacySimVersion && replay.simVersion != SupportedSimVersion) return null;
+            if (Defs.SegmentFramesFor(replay.simVersion) < 0) return null;
             if (replay.inputs == null || replay.inputs.Length % 2 != 0) return null;
             if (replay.segmentSeeds == null) replay.segmentSeeds = new int[0];
             return replay;

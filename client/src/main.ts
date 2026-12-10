@@ -565,6 +565,7 @@ const SUBMIT_ERRORS: Record<string, string> = {
   verify_error: '검증 중 서버 오류로 이번 판은 기록되지 않았습니다',
   no_session: '브라우저 세션이 없습니다. 새 판을 시작하세요',
   not_owner: '이 브라우저가 시작한 판이 아닙니다',
+  version_mismatch: '게임 규칙이 업데이트되어 이번 판은 기록되지 않았습니다. 새로고침 해 주세요',
   segment_conflict: '서버에 저장된 입력과 달라 이번 판은 기록되지 않습니다',
   run_closed: '이미 종료된 판입니다. 새 판을 시작하세요',
 };

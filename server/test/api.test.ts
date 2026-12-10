@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { SEGMENT_FRAMES, SIM_VERSION } from '../../shared/defs.ts';
+import { RETIRED_SIM_VERSIONS, SEGMENT_FRAMES, SIM_VERSION, WEB_SIM_VERSION } from '../../shared/defs.ts';
 import { simulate } from '../../shared/replay.ts';
 import { resultOf } from '../../shared/sim.ts';
 import { BotRun, playBot } from '../../shared/test/helpers.ts';
@@ -71,32 +71,14 @@ test('정상 플레이는 구간별로 확정되고 서버 저장본으로 검�
   assert.deepEqual(again, resultOf(played.bot.sim));
 });
 
-test('웹 랭킹은 180프레임 구간을 검증하고 기존 랭킹과 순위표를 분리한다', async () => {
+test('v6는 중간 요청 없이 판 전체를 검증하고 90초 유휴 만료를 적용하지 않는다', async () => {
   const b = browser();
-  const played = await playRanked(b, clockCtl, Infinity, 4);
-  assert.equal(played.bot.sim.segmentFrames, 180);
-  const submit = await b.api('POST', `/api/runs/${played.runId}/submit`, submitBody(played));
-  assert.equal(submit.status, 200);
-  assert.equal(submit.json.rank, 1);
-  const board = await b.api('GET', '/api/leaderboard?version=4');
-  assert.equal(board.json.entries[0].runId, played.runId);
-  const legacy = await b.api('GET', '/api/leaderboard');
-  assert.ok(!legacy.json.entries.some((entry: { runId: string }) => entry.runId === played.runId));
-  const replay = await b.api('GET', `/api/runs/${played.runId}/replay`);
-  assert.equal(replay.json.simVersion, 4);
-  assert.deepEqual(simulate(replay.json.seed, replay.json.inputs, {
-    segmentFrames: 180, segmentSeeds: replay.json.segmentSeeds,
-  }), played.result);
-});
-
-test('v5는 중간 요청 없이 판 전체를 검증하고 90초 유휴 만료를 적용하지 않는다', async () => {
-  const b = browser();
-  const issued = await b.api('POST', '/api/runs?version=5');
+  const issued = await b.api('POST', `/api/runs?version=${WEB_SIM_VERSION}`);
   assert.equal(issued.status, 201);
   assert.equal(issued.json.segmentFrames, 0);
   const id = issued.json.runId;
   const played = playBot(issued.json.seed);
-  const boardPath = '/api/leaderboard?version=5';
+  const boardPath = `/api/leaderboard?version=${WEB_SIM_VERSION}`;
   const path = `/api/runs/${id}/submit`;
   clock += Math.max(91_000, Math.ceil(played.result.ticks * 1000 / 60));
   store.expireOpen(clock);
@@ -111,13 +93,13 @@ test('v5는 중간 요청 없이 판 전체를 검증하고 90초 유휴 만료�
   assert.deepEqual((await b.api('POST', path, payload)).json, accepted.json);
   assert.equal((await b.api('GET', boardPath)).json.entries[0].runId, id);
   const replay = await b.api('GET', `/api/runs/${id}/replay`);
-  assert.equal(replay.json.simVersion, 5);
+  assert.equal(replay.json.simVersion, WEB_SIM_VERSION);
   assert.deepEqual(simulate(replay.json.seed, replay.json.inputs), played.result);
 });
 
-test('v5는 종료에 이르지 않은 입력을 순위표에 올리지 않는다', async () => {
+test('v6는 종료에 이르지 않은 입력을 순위표에 올리지 않는다', async () => {
   const b = browser();
-  const issued = await b.api('POST', '/api/runs?version=5');
+  const issued = await b.api('POST', `/api/runs?version=${WEB_SIM_VERSION}`);
   assert.equal(issued.status, 201);
   const id = issued.json.runId;
   clock += 1000;
@@ -516,27 +498,90 @@ test('검증 장애 후 같은 판을 재제출하면 검증되어 리더보드�
   }
 });
 
-test('이전 규칙(v2) 리플레이는 그대로 조회되고 현재 리더보드에는 섞이지 않는다', async () => {
-  const legacy = playBot(7919);
-  const id = '00000000-0000-4000-8000-0000000000a2';
-  db.prepare(
+/** 검증 완료 판을 DB에 직접 넣는다. */
+function insertVerified(target: DatabaseSync, id: string, version: number, score: number, inputs = '[4,60]'): void {
+  target.prepare(
     `INSERT INTO runs (id, seed, sim_version, ip, issued_at, status, name, score, kills, ticks, level, won, inputs, submitted_at)
-     VALUES (?, 7919, 2, '127.0.0.9', 1, 'verified', '옛기록', ?, 1, ?, 1, 1, ?, 2)`,
-  ).run(id, legacy.result.score, legacy.result.ticks, JSON.stringify(legacy.runs));
+     VALUES (?, 7919, ?, '127.0.0.9', 1, 'verified', '옛기록', ?, 1, 60, 1, 0, ?, 2)`,
+  ).run(id, version, score, inputs);
+}
 
+test('폐기한 버전(v2~v5)은 순위표만 조회되고, 발급과 리플레이는 거절하며 현재 순위표에 섞이지 않는다', async () => {
   const b = browser();
-  const replay = await b.api('GET', `/api/runs/${id}/replay`);
-  assert.equal(replay.status, 200);
-  assert.equal(replay.json.simVersion, 2);
-  assert.deepEqual(replay.json.segmentSeeds, []);
-  assert.deepEqual(simulate(replay.json.seed, replay.json.inputs), legacy.result);
+  for (const version of RETIRED_SIM_VERSIONS) {
+    const id = `00000000-0000-4000-8000-0000000000a${version}`;
+    insertVerified(db, id, version, 999_999);
 
-  const current = await b.api('GET', '/api/leaderboard?limit=50');
-  assert.ok(!current.json.entries.some((e: { runId: string }) => e.runId === id));
-  const old = await b.api('GET', '/api/leaderboard?version=2');
-  assert.equal(old.json.simVersion, 2);
-  assert.deepEqual(old.json.entries.map((e: { runId: string }) => e.runId), [id]);
+    const issued = await b.api('POST', `/api/runs?version=${version}`);
+    assert.equal(issued.status, 400);
+    assert.equal(issued.json.error, 'unknown_version');
+
+    const board = await b.api('GET', `/api/leaderboard?version=${version}`);
+    assert.equal(board.status, 200);
+    assert.equal(board.json.replayable, false);
+    assert.deepEqual(board.json.entries.map((e: { runId: string }) => e.runId), [id]);
+
+    const replay = await b.api('GET', `/api/runs/${id}/replay`);
+    assert.equal(replay.status, 410);
+    assert.deepEqual(replay.json, { error: 'replay_unsupported', simVersion: version });
+    assert.equal(store.getRun(id)?.inputs, '[4,60]', '기록은 지우지 않는다');
+
+    for (const current of [SIM_VERSION, WEB_SIM_VERSION]) {
+      const live = await b.api('GET', `/api/leaderboard?limit=50&version=${current}`);
+      assert.equal(live.json.replayable, true);
+      assert.ok(!live.json.entries.some((e: { runId: string }) => e.runId === id));
+    }
+  }
   assert.equal((await b.api('GET', '/api/leaderboard?version=9')).status, 400);
+});
+
+test('배포 전에 발급한 v3·v5 판은 확정·검증하지 않고 version_mismatch로 답한다', async () => {
+  for (const version of [3, 5]) {
+    const b = browser();
+    const id = (await b.api('POST', '/api/runs')).json.runId as string;
+    db.prepare('UPDATE runs SET sim_version = ? WHERE id = ?').run(version, id);
+    clock += 1000;
+
+    const segment = await b.api('POST', `/api/runs/${id}/segments/0`, { inputs: [4, 60], final: false });
+    assert.equal(segment.status, 409);
+    assert.equal(segment.json.error, 'version_mismatch');
+    // 구 v5의 전체 입력 제출은 구간 요청 본문 한도(4KB)보다 클 수 있다.
+    const inputs = Array.from({ length: 4000 }, (_, i) => (i % 2 ? 1 : 4));
+    const submit = await b.api('POST', `/api/runs/${id}/submit`, { inputs, name: 'old', score: 0, checksum: 0 });
+    assert.equal(submit.status, 409, JSON.stringify(submit.json));
+    assert.equal(submit.json.error, 'version_mismatch');
+    assert.equal(store.getRun(id)?.status, 'issued');
+    assert.deepEqual(store.getSegments(id), []);
+  }
+});
+
+test('검증을 마친 판의 같은 재전송은 버전이 폐기된 뒤에도 같은 결과를 돌려준다', async () => {
+  const b = browser();
+  const played = await playRanked(b, clockCtl);
+  const path = `/api/runs/${played.runId}/submit`;
+  const accepted = await b.api('POST', path, submitBody(played));
+  assert.equal(accepted.status, 200);
+  db.prepare('UPDATE runs SET sim_version = 3 WHERE id = ?').run(played.runId);
+  const again = await b.api('POST', path, submitBody(played));
+  assert.equal(again.status, 200);
+  assert.equal(again.json.score, accepted.json.score);
+});
+
+test('주기 정리는 현재 버전의 순위표를 모두 상한까지 줄이고 폐기한 버전은 남긴다', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const trimStore = new Store(':memory:');
+  createApp({ store: trimStore, verify: pool.verify, limits: { ...RANKED_LIMITS, boardKeep: 1 } });
+  try {
+    const target = Reflect.get(trimStore, 'db') as DatabaseSync;
+    const versions = [SIM_VERSION, WEB_SIM_VERSION, 5];
+    for (const version of versions) {
+      for (const score of [10, 20]) insertVerified(target, `v${version}-${score}`, version, score);
+    }
+    t.mock.timers.tick(10 * 60 * 1000);
+    assert.deepEqual(versions.map((version) => trimStore.leaderboard(version, 10).length), [1, 1, 2]);
+  } finally {
+    trimStore.close();
+  }
 });
 
 test('health check는 검증 풀이나 DB가 닫히면 503을 반환한다', async () => {

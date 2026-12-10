@@ -102,7 +102,7 @@ namespace LastEmber.Core
         public readonly Rng Rng;
         public int Tick;        // 시뮬레이션 틱. 월드가 실제로 진행될 때만 오른다.
         public int Frame;       // Step() 호출 수(입력 프레임). 레벨업 선택 프레임은 Frame만 올리고 Tick은 올리지 않는다.
-        public readonly int SegmentFrames; // 0이면 구간 전환 없음(v2)
+        public readonly int SegmentFrames; // 0이면 구간 전환 없음(v6)
         public int Segment;     // 진행 중인 구간 번호(0부터)
 
         /// <summary>다음 Step() 전에 새 구간 시드가 필요한가. 판이 끝났으면 false.</summary>
@@ -150,7 +150,7 @@ namespace LastEmber.Core
         readonly List<Blast> blasts = new List<Blast>();
 
         /// <summary>
-        /// segmentFrames &gt; 0이면 v3 규칙이다. Step()을 segmentFrames번 부를 때마다 BeginSegment()로 새 시드를 넣어야 한다.
+        /// segmentFrames &gt; 0이면 v7 규칙이다. Step()을 segmentFrames번 부를 때마다 BeginSegment()로 새 시드를 넣어야 한다.
         /// </summary>
         public Sim(int seed, bool emit = true, int segmentFrames = 0)
         {

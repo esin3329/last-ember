@@ -105,7 +105,7 @@ export interface SimState {
   rng: Rng;
   tick: number; // 시뮬레이션 틱. 월드가 실제로 한 번 진행될 때만 오른다.
   frame: number; // step() 호출 수(입력 프레임). 레벨업 선택 프레임은 frame만 올리고 tick은 올리지 않는다.
-  segmentFrames: number; // 0이면 구간 전환 없음(v2)
+  segmentFrames: number; // 0이면 구간 전환 없음(v6)
   segment: number; // 지금 진행 중인 구간 번호(0부터)
   phase: Phase;
   player: Player;
@@ -160,7 +160,7 @@ export function xpForLevel(level: number): number {
 }
 
 /**
- * segmentFrames > 0이면 v3 규칙이다. step()을 segmentFrames번 부를 때마다 beginSegment()로 새 시드를 넣어야 한다.
+ * segmentFrames > 0이면 v7 규칙이다. step()을 segmentFrames번 부를 때마다 beginSegment()로 새 시드를 넣어야 한다.
  */
 export function createSim(seed: number, emit = true, segmentFrames = 0): SimState {
   const levels = new Array<number>(UPGRADE_COUNT).fill(0);
@@ -212,7 +212,7 @@ export function createSim(seed: number, emit = true, segmentFrames = 0): SimStat
 }
 
 /**
- * 다음 step()을 부르려면 새 구간 시드가 필요한가. v3에서 입력 프레임이 segmentFrames의 배수만큼
+ * 다음 step()을 부르려면 새 구간 시드가 필요한가. v7에서 입력 프레임이 segmentFrames의 배수만큼
  * 소비되면 true가 된다(판이 끝났으면 false). 호출한 쪽은 서버가 이전 구간 입력을 확정한 뒤
  * 받은 시드로 beginSegment()를 부르고, 그전에는 step()을 부르지 않는다.
  */

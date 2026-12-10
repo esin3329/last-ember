@@ -375,7 +375,7 @@ export class Store {
     return Number(this.stmt.purgeSessions.run(before).changes);
   }
 
-  /** 현재 규칙의 검증 완료 기록을 상위 keep개만 남긴다. 구 규칙(v2) 기록은 늘어나지 않으므로 건드리지 않는다. */
+  /** 한 버전의 검증 완료 기록을 상위 keep개만 남긴다. 폐기한 버전의 기록은 늘어나지 않으므로 호출하지 않는다. */
   trimBoard(simVersion: number, keep: number): number {
     return Number(this.stmt.trim.run(simVersion, simVersion, keep).changes);
   }

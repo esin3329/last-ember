@@ -1,7 +1,7 @@
 // HTTP API. 의존성(저장소, 검증기, 시계)을 주입받아서 테스트에서 가짜 시계와
 // 메모리 DB로 그대로 띄울 수 있다.
 //
-// 랭킹(v3) 흐름. 모든 쓰기 요청은 같은 사이트의 HttpOnly 세션 쿠키로 소유권을 확인한다.
+// 구간 랭킹(v7) 흐름. 모든 쓰기 요청은 같은 사이트의 HttpOnly 세션 쿠키로 소유권을 확인한다.
 //   1. POST /api/runs                       판 발급. 0번 구간 시드만 공개한다.
 //   2. (클라이언트가 구간 하나를 플레이하며 입력 프레임을 기록)
 //   3. POST /api/runs/:id/segments/:index   구간 입력을 서버에 저장(확정). 응답으로 다음 구간 시드를 받는다.
@@ -9,14 +9,16 @@
 //   4. POST /api/runs/:id/submit            마지막 구간이 확정된 뒤 점수·체크섬을 주장한다.
 //                                           서버는 자기가 저장한 입력만으로 재실행해 대조한다.
 //   5. GET  /api/leaderboard                검증된 기록만 노출
-//   6. GET  /api/runs/:id/replay            검증된 판의 시드(+v3면 구간 시드)와 입력
+//   6. GET  /api/runs/:id/replay            검증된 판의 시드(+v7이면 구간 시드)와 입력
+// 웹 랭킹(v6)은 구간 확정 없이 4번에 입력 전체를 담는다.
+// 폐기한 버전(RETIRED_SIM_VERSIONS)은 순위표만 읽을 수 있고, 발급·확정·검증·리플레이는 거절한다.
 
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { NO_TRUSTED_PROXY, type TrustProxyConfig, isTrustedPeer, resolveClientIp } from './trustedProxy.ts';
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 import { isIP } from 'node:net';
 import type { TLSSocket } from 'node:tls';
-import { SIM_VERSION, TICK_RATE, WEB_SIM_VERSION, rulesFor } from '../../shared/defs.ts';
+import { RETIRED_SIM_VERSIONS, SIM_VERSION, TICK_RATE, WEB_SIM_VERSION, rulesFor } from '../../shared/defs.ts';
 import { countTicks } from '../../shared/input.ts';
 import type { AppLogEvent } from './logging.ts';
 import {
@@ -211,7 +213,7 @@ export function createApp(deps: AppDeps): Server {
       requireSameSite(req);
       const version = Number(url.searchParams.get('version') ?? SIM_VERSION);
       const rules = rulesFor(version);
-      if (!rules || (rules.segmentFrames === 0 && version !== WEB_SIM_VERSION)) throw new HttpError(400, 'unknown_version');
+      if (!rules) throw new HttpError(400, 'unknown_version');
       if (!issueLimit.take(ip, now())) throw new HttpError(429, 'rate_limited');
       const known = existingSession(req);
       const token = known ? readSessionToken(req)! : newSessionToken();
@@ -246,7 +248,8 @@ export function createApp(deps: AppDeps): Server {
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
       // 이전 버전의 기록도 version 쿼리로 조회할 수 있다.
       const version = Number(url.searchParams.get('version') ?? SIM_VERSION);
-      if (!rulesFor(version)) throw new HttpError(400, 'unknown_version');
+      const replayable = rulesFor(version) !== null;
+      if (!replayable && !RETIRED_SIM_VERSIONS.includes(version)) throw new HttpError(400, 'unknown_version');
       const rows = store.leaderboard(version, limit).map((r, i) => ({
         rank: i + 1,
         runId: r.id,
@@ -257,7 +260,7 @@ export function createApp(deps: AppDeps): Server {
         level: r.level,
         won: r.won === 1,
       }));
-      return send(res, 200, { entries: rows, simVersion: version });
+      return send(res, 200, { entries: rows, simVersion: version, replayable });
     }
 
     const m = /^\/api\/runs\/([^/]+)\/(submit|replay|segments\/(\d{1,3}))$/.exec(path);
@@ -269,6 +272,8 @@ export function createApp(deps: AppDeps): Server {
         if (!readLimit.take(ip, now())) throw new HttpError(429, 'rate_limited');
         const run = store.getRun(id);
         if (!run || run.status !== 'verified' || !run.inputs) throw new HttpError(404, 'run_not_found');
+        // 이전 수치의 입력을 지금 엔진에 돌리면 다른 판이 되므로 내보내지 않는다. 기록은 DB에 남는다.
+        if (!rulesFor(run.sim_version)) throw new HttpError(410, 'replay_unsupported', { simVersion: run.sim_version });
         return send(res, 200, {
           seed: run.seed,
           simVersion: run.sim_version,
@@ -285,7 +290,9 @@ export function createApp(deps: AppDeps): Server {
         const session = existingSession(req);
         if (!session) throw new HttpError(403, 'no_session');
         const issued = ownedRun(id, session);
-        const body = (await readJson(req, issued.sim_version === WEB_SIM_VERSION ? MAX_FINAL_BODY : MAX_BODY)) as Record<string, unknown>;
+        // 폐기한 v5 클라이언트의 전체 입력도 읽어야 413이 아니라 version_mismatch로 답할 수 있다.
+        const maxBody = rulesFor(issued.sim_version)?.segmentFrames ? MAX_BODY : MAX_FINAL_BODY;
+        const body = (await readJson(req, maxBody)) as Record<string, unknown>;
         // 본문을 읽는 동안 판 상태가 바뀔 수 있으므로 판은 본문을 읽은 뒤에 불러온다.
         return submit(ownedRun(id, session), body, res);
       }
@@ -377,15 +384,14 @@ export function createApp(deps: AppDeps): Server {
 
   async function submit(run: RunRow, body: Record<string, unknown>, res: ServerResponse): Promise<void> {
     const id = run.id;
-    // 구간 방식은 서버에 저장된 입력만 사용한다. v5는 종료 요청에 전체 입력을 담는다.
+    // 구간 방식은 서버에 저장된 입력만 사용한다. v6는 종료 요청에 전체 입력을 담는다.
     const claimedScore = body?.score;
     const claimedSum = body?.checksum;
     if (!Number.isInteger(claimedScore) || !Number.isInteger(claimedSum)) {
       throw new HttpError(400, 'invalid_payload');
     }
-    const segmentFrames = rulesFor(run.sim_version)?.segmentFrames;
-    if (segmentFrames === undefined || (segmentFrames === 0 && run.sim_version !== WEB_SIM_VERSION)) throw new HttpError(409, 'version_mismatch');
     // 같은 점수·체크섬의 재전송은 응답이 유실된 성공 제출로 보고 같은 결과를 다시 돌려준다.
+    // 다시 실행하지 않으므로 버전이 폐기된 뒤에도 답한다.
     if (run.status === 'verified' && run.score === claimedScore && run.checksum === claimedSum) {
       return send(res, 200, {
         ok: true,
@@ -396,6 +402,8 @@ export function createApp(deps: AppDeps): Server {
         rank: store.rankOf(run.sim_version, run.score!),
       });
     }
+    const segmentFrames = rulesFor(run.sim_version)?.segmentFrames;
+    if (segmentFrames === undefined) throw new HttpError(409, 'version_mismatch');
     const closed = closedRunError(run);
     if (closed) throw closed;
     if (run.sim_version === WEB_SIM_VERSION) {
@@ -504,7 +512,7 @@ export function createApp(deps: AppDeps): Server {
     store.expireOpen(current);
     store.purgeStale(current - RUN_RETENTION_MS, current);
     store.purgeSessions(current - SESSION_RETENTION_MS);
-    store.trimBoard(SIM_VERSION, limits.boardKeep);
+    for (const version of [SIM_VERSION, WEB_SIM_VERSION]) store.trimBoard(version, limits.boardKeep);
     for (const l of [issueLimit, submitLimit, readLimit, segmentSessionLimit, segmentIpLimit]) l.sweep(current);
   }, 10 * 60 * 1000);
   timer.unref();

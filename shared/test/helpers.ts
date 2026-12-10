@@ -5,7 +5,7 @@ import { type SimState, beginSegment, createSim, resultOf, segmentDue, step } fr
 
 /**
  * 봇이 구간 단위로 플레이한다. 서버와 주고받는 흐름(구간 입력 확정 → 다음 시드)을 그대로 시험할 때 쓴다.
- * segmentFrames가 0이면 v2처럼 구간 없이 한 번에 끝까지 진행한다.
+ * segmentFrames가 0이면 v6처럼 구간 없이 한 번에 끝까지 진행한다.
  */
 export class BotRun {
   readonly sim: SimState;
@@ -37,7 +37,7 @@ export class BotRun {
 
 /**
  * 봇으로 한 판을 끝까지 플레이하고 입력 로그와 결과를 돌려준다.
- * segmentSeed를 주면 v3 규칙으로 플레이하고, 구간 i(1부터)의 시드를 segmentSeed(i)로 정한다.
+ * segmentSeed를 주면 v7 규칙으로 플레이하고, 구간 i(1부터)의 시드를 segmentSeed(i)로 정한다.
  */
 export function playBot(seed: number, maxTicks = MAX_TICKS, segmentSeed?: (index: number) => number) {
   const s = createSim(seed, false, segmentSeed ? SEGMENT_FRAMES : 0);

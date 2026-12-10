@@ -1,8 +1,8 @@
-// v3 구간 시드: 구간 경계는 입력 프레임 수로 정해지고, 리플레이는 공개된 구간 시드로만 재현된다.
+// v7 구간 시드: 구간 경계는 입력 프레임 수로 정해지고, 리플레이는 공개된 구간 시드로만 재현된다.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { SEGMENT_FRAMES, rulesFor } from '../defs.ts';
+import { RETIRED_SIM_VERSIONS, SEGMENT_FRAMES, SIM_VERSION, WEB_SIM_VERSION, rulesFor } from '../defs.ts';
 import { simulate } from '../replay.ts';
 import { beginSegment, createSim, segmentDue, step } from '../sim.ts';
 import { BotRun, playBot } from './helpers.ts';
@@ -10,13 +10,13 @@ import { BotRun, playBot } from './helpers.ts';
 const seedFor = (index: number): number => (Math.imul(index + 1, 0x9e3779b1) ^ 0x5bd1e995) | 0;
 const framesOf = (runs: number[]): number => runs.reduce((n, v, i) => (i % 2 === 1 ? n + v : n), 0);
 
-test('rulesFor: 버전별 구간 길이와 종료 제출 규칙을 구분한다', () => {
-  assert.deepEqual(rulesFor(2), { segmentFrames: 0 });
-  assert.deepEqual(rulesFor(3), { segmentFrames: 60 });
-  assert.equal(rulesFor(1), null);
-  assert.deepEqual(rulesFor(4), { segmentFrames: 180 });
-  assert.deepEqual(rulesFor(5), { segmentFrames: 0 });
-  assert.equal(rulesFor(6), null);
+test('rulesFor: 현재 버전만 실행할 수 있고, 이전 수치의 버전은 규칙이 없다', () => {
+  assert.equal(WEB_SIM_VERSION, 6);
+  assert.equal(SIM_VERSION, 7);
+  assert.deepEqual(rulesFor(WEB_SIM_VERSION), { segmentFrames: 0 });
+  assert.deepEqual(rulesFor(SIM_VERSION), { segmentFrames: 60 });
+  assert.deepEqual(RETIRED_SIM_VERSIONS, [2, 3, 4, 5]);
+  for (const version of [1, ...RETIRED_SIM_VERSIONS, 8]) assert.equal(rulesFor(version), null, `v${version}`);
 });
 
 test('구간 경계는 틱이 아니라 입력 프레임 기준이다(레벨업 선택 프레임은 틱을 올리지 않는다)', () => {
@@ -59,7 +59,7 @@ test('필요한 구간 시드가 모자라면 미완료로 멈춘다', () => {
   assert.ok(short.ticks <= 2 * SEGMENT_FRAMES);
 });
 
-test('v2 규칙(구간 없음)은 시드 하나로 끝까지 진행하고 구간 시드는 필요하지 않다', () => {
+test('v6 규칙(구간 없음)은 시드 하나로 끝까지 진행하고 구간 시드는 필요하지 않다', () => {
   const { runs, segmentSeeds, result } = playBot(7919);
   assert.equal(segmentSeeds.length, 0);
   assert.deepEqual(simulate(7919, runs), result);

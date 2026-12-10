@@ -11,10 +11,14 @@ export interface IssuedRun {
   segmentFrames: number;
 }
 
-/** 발급 결과. quota는 서버는 응답했지만 한도에 걸려 랭킹 판을 받지 못한 경우다. */
+/**
+ * 발급 결과. quota는 서버는 응답했지만 한도에 걸려, outdated는 서버가 이 빌드의 규칙 버전을 거절해
+ * 랭킹 판을 받지 못한 경우다.
+ */
 export type IssueOutcome =
   | { kind: 'ok'; run: IssuedRun }
   | { kind: 'quota'; error: string; retryAfterMs: number }
+  | { kind: 'outdated' }
   | { kind: 'offline' };
 
 export interface BoardEntry {
@@ -65,6 +69,7 @@ export async function issueRun(): Promise<IssueOutcome> {
   const r = await call<IssuedRun & { error?: string; retryAfterMs?: number }>('POST', `/api/runs?version=${WEB_SIM_VERSION}`, undefined, 2000);
   if (!r) return { kind: 'offline' };
   if (r.status === 201) return { kind: 'ok', run: r.data };
+  if (r.data.error === 'unknown_version' || r.data.error === 'version_mismatch') return { kind: 'outdated' };
   if (r.status === 429 || r.status === 503) {
     return { kind: 'quota', error: r.data.error ?? 'unknown', retryAfterMs: r.data.retryAfterMs ?? 0 };
   }

@@ -211,7 +211,9 @@ async function startGame(): Promise<void> {
   if (!run) {
     const reason = issued.kind === 'quota'
       ? (ISSUE_ERRORS[issued.error] ?? '랭킹 판을 받지 못했습니다')
-      : '랭킹 서버를 사용할 수 없습니다';
+      : issued.kind === 'outdated'
+        ? '새 버전이 있습니다. 메뉴에서 업데이트해 주세요'
+        : '랭킹 서버를 사용할 수 없습니다';
     ui.toast(`${reason} — 오프라인으로 시작합니다`);
   }
 }
@@ -569,7 +571,7 @@ const SUBMIT_ERRORS: Record<string, string> = {
   verify_error: '검증 중 서버 오류로 이번 판은 기록되지 않았습니다',
   no_session: '브라우저 세션이 없습니다. 새 판을 시작하세요',
   not_owner: '이 브라우저가 시작한 판이 아닙니다',
-  version_mismatch: '게임 규칙이 업데이트되어 이번 판은 기록되지 않았습니다. 새로고침 해 주세요',
+  version_mismatch: '게임 규칙이 업데이트되어 이번 판은 기록되지 않았습니다. 메뉴에서 업데이트해 주세요',
   segment_conflict: '서버에 저장된 입력과 달라 이번 판은 기록되지 않습니다',
   run_closed: '이미 종료된 판입니다. 새 판을 시작하세요',
 };

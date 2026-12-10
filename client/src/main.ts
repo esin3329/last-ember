@@ -13,6 +13,8 @@ import { registerServiceWorker } from './pwa.ts';
 import { Sfx } from './audio.ts';
 import { Fx } from './fx.ts';
 import { Keyboard } from './keyboard.ts';
+import { MenuCursor } from './menuNav.ts';
+import './menuNav.css';
 import { Renderer, kindColor } from './render.ts';
 import { setupTouch } from './touch.ts';
 import * as ui from './ui.ts';
@@ -26,6 +28,7 @@ const renderer = new Renderer(canvas);
 const fx = new Fx();
 const sfx = new Sfx();
 const kb = new Keyboard();
+const menuCursor = new MenuCursor(() => document.activeElement);
 const frame: InputFrame = { mx: 0, my: 0, dash: false, choice: -1 };
 
 let mode: Mode = 'menu';
@@ -653,8 +656,36 @@ ui.dom.quit.addEventListener('click', returnToMenu);
 setupTouch(canvas, kb, togglePause);
 // 게임패드가 끊기면 자동 일시정지. 이미 일시정지면 그대로 둔다(랭킹 동기화 대기와는 별개 상태).
 kb.onGamepadDisconnect = () => {
+  menuCursor.release();
   if (interactive() && !paused && !finished) togglePause();
 };
+// 게임패드 메뉴 조작: 지금 열려 있는 화면 하나만 대상으로 한다. 레벨업은 X/Y/B를 그대로 쓴다.
+function menuSurface(): HTMLElement | null {
+  if (mode === 'menu') return ui.dom.menu;
+  if (paused) return ui.dom.pause;
+  if (finished) return mode === 'tutorial' ? ui.dom.tutorialComplete : ui.dom.result;
+  return mode === 'replay' ? ui.dom.replayExit : null;
+}
+
+/** 패드 입력은 메인 루프보다 먼저 처리되므로, 마우스·키보드로 바뀐 화면을 먼저 반영한다. */
+function currentCursor(): MenuCursor {
+  const surface = menuSurface();
+  // 재생 중인 리플레이는 Space가 배속이므로, 패드를 누르기 전에는 '메뉴로'에 포커스를 두지 않는다.
+  menuCursor.sync(surface, performance.now(), surface !== ui.dom.replayExit);
+  return menuCursor;
+}
+
+kb.gamepadSurface = menuSurface;
+kb.onGamepadActivity = () => {
+  menuCursor.padActive = true;
+};
+kb.onGamepadNavigate = (delta) => currentCursor().move(delta);
+kb.onGamepadConfirm = () => {
+  sfx.unlock();
+  currentCursor().confirm(performance.now());
+};
+window.addEventListener('keydown', () => menuCursor.release(), true);
+window.addEventListener('pointerdown', () => menuCursor.release(), true);
 ui.dom.resubmit.addEventListener('click', () => submission.retry());
 // 터치 기기에서는 배너를 눌러 리플레이 속도를 바꾼다
 ui.dom.banner.addEventListener('click', () => {
@@ -678,6 +709,7 @@ function loop(now: number): void {
 
   if (!paused && !finished) advance(dt);
   if (!paused) fx.update(dt);
+  currentCursor();
   sfx.setMusic(mode !== 'menu' && !paused && !finished && sim.phase === 'playing');
 
   const waiting = finished || paused || sim.phase === 'levelup';

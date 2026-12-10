@@ -1,0 +1,7 @@
+/* 게임패드로 고른 컨트롤. 마우스를 쓴 직후의 focus()에는 :focus-visible이 붙지 않을 수 있어 따로 표시한다. */
+.pad-focus,
+.pad-focus:focus-visible {
+  outline: 3px solid #fff3d6;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px rgba(255, 140, 40, 0.55);
+}

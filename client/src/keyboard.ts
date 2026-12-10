@@ -15,6 +15,11 @@ export class Keyboard {
   onPress: (code: string) => void = () => {};
   // 사용 중이던 게임패드가 끊겼을 때 한 번 호출된다 (이동 입력은 이미 0). 일시정지 여부 판단은 호출자 몫.
   onGamepadDisconnect: () => void = () => {};
+  // 게임패드 메뉴 조작 (menuNav.ts). 어느 화면이 열려 있는지는 호출자가 안다.
+  gamepadSurface: () => unknown = () => null;
+  onGamepadNavigate: (delta: 1 | -1) => void = () => {};
+  onGamepadConfirm: () => void = () => {};
+  onGamepadActivity: () => void = () => {};
   private readonly pad = new GamepadInput({
     dash: () => {
       this.dashQueued = true;
@@ -25,6 +30,10 @@ export class Keyboard {
     // 일시정지는 Esc와 같은 경로를 탄다
     pause: () => this.onPress('Escape'),
     disconnect: () => this.onGamepadDisconnect(),
+    surface: () => this.gamepadSurface(),
+    navigate: (delta) => this.onGamepadNavigate(delta),
+    confirm: () => this.onGamepadConfirm(),
+    activity: () => this.onGamepadActivity(),
   });
   private padLastT = 0;
 

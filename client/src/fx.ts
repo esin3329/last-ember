@@ -16,7 +16,21 @@ export interface Ring {
 }
 
 export interface Bolt {
-  pts: number[]; life: number;
+  pts: number[]; // 앵커: [시작점, 대상 1, 대상 2, …]
+  path: number[]; // 앵커를 정확히 지나는 지그재그 (발사 때 한 번만 만든다)
+  forks: number[]; // 진화 전용 곁가지. 가지 하나 = 점 3개(숫자 6개)
+  evo: boolean; life: number; max: number;
+}
+
+export const MAX_BOLTS = 8; // 동시에 남는 번개 수 (고배속 리플레이 대비)
+export const MAX_BOLT_LINKS = 16; // 한 번에 그리는 도약 수 (뇌신 13명보다 넉넉하게)
+export const MAX_LINK_SEGMENTS = 7;
+const BOLT_SEGMENT = 24; // 꺾임 간격(px)
+
+/** 불투명도: 처음 40%는 그대로, 이후 부드럽게 0까지. 다시 밝아지지 않는다(깜빡임 없음). */
+export function boltAlpha(b: Pick<Bolt, 'life' | 'max'>): number {
+  const t = Math.min(1, Math.max(0, b.life / b.max / 0.6));
+  return t * t * (3 - 2 * t);
 }
 
 const MAX_PARTICLES = 700;
@@ -74,8 +88,41 @@ export class Fx {
     this.rings.push({ x, y, r, life, max: life, color });
   }
 
-  bolt(pts: number[]): void {
-    this.bolts.push({ pts, life: 0.14 });
+  bolt(pts: number[], evo = false): void {
+    const anchors = pts.slice(0, (MAX_BOLT_LINKS + 1) * 2);
+    if (anchors.length < 4) return;
+    const path = [anchors[0], anchors[1]];
+    const forks: number[] = [];
+    for (let i = 2; i < anchors.length; i += 2) {
+      const x0 = anchors[i - 2];
+      const y0 = anchors[i - 1];
+      const dx = anchors[i] - x0;
+      const dy = anchors[i + 1] - y0;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const n = Math.min(MAX_LINK_SEGMENTS, Math.max(2, Math.round(len / BOLT_SEGMENT)));
+      const amp = Math.min(len * 0.14, evo ? 14 : 10);
+      let side = Math.random() < 0.5 ? -1 : 1;
+      for (let k = 1; k < n; k++) {
+        const off = side * amp * (0.45 + Math.random() * 0.55);
+        const x = x0 + (dx * k) / n - uy * off;
+        const y = y0 + (dy * k) / n + ux * off;
+        path.push(x, y);
+        if (evo && k === n >> 1) {
+          // 꺾인 바깥쪽으로 진행 방향을 따라 짧게 갈라진다
+          const reach = Math.min(len * 0.28, 24);
+          const mx = x + (ux * 0.45 - uy * side * 0.6) * reach;
+          const my = y + (uy * 0.45 + ux * side * 0.6) * reach;
+          forks.push(x, y, mx, my, mx + (ux * 0.6 - uy * side * 0.15) * reach, my + (uy * 0.6 + ux * side * 0.15) * reach);
+        }
+        side = -side;
+      }
+      path.push(anchors[i], anchors[i + 1]);
+    }
+    const life = evo ? 0.34 : 0.26;
+    if (this.bolts.length >= MAX_BOLTS) this.bolts.shift();
+    this.bolts.push({ pts: anchors, path, forks, evo, life, max: life });
   }
 
   addShake(amount: number): void {

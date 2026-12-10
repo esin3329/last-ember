@@ -394,7 +394,7 @@ function handleEvents(events: SimEvent[]): void {
         }
         break;
       case 'chain':
-        fx.bolt(ev.pts);
+        fx.bolt(ev.pts, ev.evo);
         if (!quiet) sfx.chain();
         break;
       case 'blast':

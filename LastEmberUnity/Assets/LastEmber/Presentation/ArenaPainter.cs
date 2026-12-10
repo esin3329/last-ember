@@ -71,7 +71,7 @@ namespace LastEmber.UnityClient
         readonly double[] bladeDirs = new double[16];
 
         // 프레임마다 채우는 값
-        Sim sim;
+        ISim sim;
         float alpha, time, px, py, vx0, vx1, vy0, vy1;
 
         /// <summary>마지막 프레임에 실제로 그린 적 수(디버그 표시용).</summary>
@@ -259,7 +259,7 @@ namespace LastEmber.UnityClient
 
         // ───────────────────────── 한 프레임 ─────────────────────────
 
-        public void Paint(Sim s, float a, ArenaFx fx, float t, bool showPlayer, in ViewInfo v)
+        public void Paint(ISim s, float a, ArenaFx fx, float t, bool showPlayer, in ViewInfo v)
         {
             sim = s;
             alpha = a;
@@ -373,7 +373,7 @@ namespace LastEmber.UnityClient
         // 가산 합성 레이어: 빛 번짐
         void PaintGlows(ArenaFx fx, bool showPlayer)
         {
-            Sim s = sim;
+            ISim s = sim;
             Player p = s.Player;
             List<Gem> gs = s.Gems;
             Color32 gemGlow = new Color32(93, 242, 192, 255);
@@ -485,7 +485,7 @@ namespace LastEmber.UnityClient
         // 일반 합성 레이어: 선명한 외곽선과 스프라이트
         void PaintShapes(bool showPlayer)
         {
-            Sim s = sim;
+            ISim s = sim;
             List<Gem> gs = s.Gems;
             Color32 gemColor = new Color32(185, 255, 233, 255);
             for (int i = 0; i < gs.Count; i++)
@@ -663,7 +663,7 @@ namespace LastEmber.UnityClient
         // 화면 고정 레이어
         void PaintScreenLayer(ArenaFx fx, bool showPlayer, in ViewInfo v)
         {
-            Sim s = sim;
+            ISim s = sim;
             Player p = s.Player;
             float invZoom = 1f / v.Zoom;
 

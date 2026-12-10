@@ -170,7 +170,7 @@ namespace LastEmber.UnityClient
             safe.anchorMax = new Vector2(area.xMax / size.x, area.yMax / size.y);
         }
 
-        void UpdateHud(Sim state, bool replay, int speed, bool isPaused)
+        void UpdateHud(ISim state, bool replay, int speed, bool isPaused)
         {
             int seconds = state.Tick / Defs.TickRate;
             if (shownSecond != seconds) { shownSecond = seconds; clockText.text = $"{seconds / 60}:{seconds % 60:00}   {(state.BossSpawned ? "BOSS" : "SURVIVE")}"; }

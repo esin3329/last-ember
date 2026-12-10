@@ -5,9 +5,10 @@
 // 그래서 기록한 입력만 다시 넣으면 어디서든 같은 판이 재현된다.
 
 import { botInput } from '../../shared/bot.ts';
-import { DT, Kind, UPGRADE_META, WEB_SIM_VERSION, rulesFor } from '../../shared/defs.ts';
+import { DT, Kind, UPGRADE_META, WEB_SIM_VERSION } from '../../shared/defs.ts';
 import { type InputFrame, InputRecorder, decodeFrame, encodeFrame, expandRuns } from '../../shared/input.ts';
-import { type SimEvent, type SimState, beginSegment, createSim, resultOf, segmentDue, step } from '../../shared/sim.ts';
+import { type ReplayEngine, replayEngineFor } from '../../shared/replayEngine.ts';
+import { type SimEvent, type SimState, createSim, resultOf, step } from '../../shared/sim.ts';
 import * as api from './api.ts';
 import { registerServiceWorker } from './pwa.ts';
 import { Sfx } from './audio.ts';
@@ -48,6 +49,8 @@ let hintShown = false;
 const AUTOPLAY = import.meta.env.DEV && new URLSearchParams(location.search).has('autoplay');
 
 // 리플레이 상태
+const currentEngine = replayEngineFor(WEB_SIM_VERSION)!;
+let replayEngine = currentEngine; // 지금 재생 중인 기록의 규칙 버전에 맞는 엔진
 let replayCodes: Uint8Array = new Uint8Array(0);
 let replayIdx = 0;
 let replaySpeed = 1;
@@ -213,9 +216,10 @@ async function startGame(): Promise<void> {
   }
 }
 
-function startReplay(replaySeed: number, runs: number[], label: string, segmentFrames: number, segmentSeeds: number[]): void {
+function startReplay(engine: ReplayEngine, replaySeed: number, runs: number[], label: string, segmentSeeds: number[]): void {
   sfx.unlock();
   armBack();
+  replayEngine = engine;
   replayCodes = expandRuns(runs);
   replayIdx = 0;
   replaySeeds = segmentSeeds;
@@ -223,7 +227,7 @@ function startReplay(replaySeed: number, runs: number[], label: string, segmentF
   replaySpeed = 1;
   replayLabel = label;
   setMode('replay');
-  resetWorld(createSim(replaySeed, true, segmentFrames));
+  resetWorld(engine.createSim(replaySeed));
   ui.showMenu(false);
   ui.showHud(true);
   ui.dom.runMode.textContent = '리플레이';
@@ -240,13 +244,13 @@ async function watchFromBoard(entry: api.BoardEntry): Promise<void> {
   const epoch = playEpoch;
   const data = await api.fetchReplay(entry.runId);
   if (epoch !== playEpoch || starting) return;
-  // 알려진 버전의 구간 길이로만 리플레이한다.
-  const rules = data ? rulesFor(data.simVersion) : null;
-  if (!data || !rules) {
+  // 기록한 규칙 버전의 엔진으로만 리플레이한다.
+  const engine = data ? replayEngineFor(data.simVersion) : null;
+  if (!data || !engine) {
     ui.toast('리플레이를 불러올 수 없습니다');
     return;
   }
-  startReplay(data.seed, data.inputs, `${data.name} (${data.score.toLocaleString()}점)`, rules.segmentFrames, data.segmentSeeds);
+  startReplay(engine, data.seed, data.inputs, `${data.name} (${data.score.toLocaleString()}점)`, data.segmentSeeds);
 }
 
 async function refreshBoard(): Promise<void> {
@@ -293,11 +297,11 @@ function stepOnce(): boolean {
     }
   } else if (mode === 'replay') {
     if (replayIdx >= replayCodes.length) return false;
-    if (segmentDue(sim)) {
+    if (replayEngine.segmentDue(sim)) {
       if (replaySeedIdx >= replaySeeds.length) return false;
-      beginSegment(sim, replaySeeds[replaySeedIdx++]);
+      replayEngine.beginSegment(sim, replaySeeds[replaySeedIdx++]);
     }
-    step(sim, decodeFrame(replayCodes[replayIdx++], frame));
+    replayEngine.step(sim, decodeFrame(replayCodes[replayIdx++], frame));
   } else {
     step(sim, botInput(sim, frame));
   }
@@ -648,7 +652,7 @@ ui.dom.name.addEventListener('keydown', (e) => {
 });
 ui.dom.retry.addEventListener('click', () => void startGame());
 ui.dom.watch.addEventListener('click', () => {
-  if (lastRun) startReplay(lastRun.seed, lastRun.runs, '방금 플레이', 0, []);
+  if (lastRun) startReplay(currentEngine, lastRun.seed, lastRun.runs, '방금 플레이', []);
 });
 ui.dom.toMenu.addEventListener('click', returnToMenu);
 ui.dom.replayExit.addEventListener('click', returnToMenu);

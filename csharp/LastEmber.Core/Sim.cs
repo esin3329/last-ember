@@ -82,7 +82,7 @@ namespace LastEmber.Core
         public double[] Points;    // Chain: x0, y0, x1, y1, ...
     }
 
-    public sealed class Sim
+    public sealed partial class Sim
     {
         const double Cell = 64;
         const int GW = 38; // ceil(2400 / 64)

@@ -229,6 +229,8 @@ shared/   클라이언트·서버 공용. DOM/Node API를 쓰지 않는 순수 �
   input.ts    입력 인코딩, RLE 기록/복원/검증
   rng.ts      시드 RNG
   replay.ts   입력 기록 재실행(v6 단일 시드, v7 구간 시드)
+  replayEngine.ts  기록의 버전으로 재생 엔진 선택
+  legacy/     v2~v5 재생 전용 동결 엔진(고치지 않음)
   bot.ts      자동 플레이 봇
   test/       결정론·입력 인코딩·게임 규칙 테스트
 client/   렌더링, 이펙트, 사운드, UI, 키보드·터치 입력, 메인 루프
@@ -244,14 +246,14 @@ scripts/  개발 서버 실행, 밸런스 측정, C# 검증용 기준 데이터 
 - 서버는 단일 프로세스 + SQLite이며 **DB 파일당 실행 중인 Store/서버는 하나만** 허용합니다. 겹치는 재시작이나 클러스터 실행은 다른 프로세스의 정상 검증도 중단된 것으로 회수합니다. 주기 회수의 발급 나이 기준(2시간)은 제출 만료(20분)·검증 시간보다 충분히 길어야 하고, 발급 이력 창(30분)보다도 길어야 합니다. 발급 트랜잭션의 롤백 자체가 실패하면 연결을 폐쇄하므로 저장소 오류를 해결한 뒤 서버를 재시작해야 합니다. 수평 확장하려면 속도 제한과 저장소를 외부(Redis, PostgreSQL)로 옮겨야 합니다.
 - 터치 조작은 Edge 터치 에뮬레이션에서 조이스틱, 대시, 일시정지·재개를 확인했습니다. 실제 터치 기기와 물리 게임패드는 시험하지 못했습니다. 게임패드는 브라우저의 가짜 장치와 단위 테스트로 확인했고, `mapping`이 `standard`가 아닌 장치는 무시합니다.
 - 규칙 버전별로 순위표를 분리합니다. 현재 버전은 웹 v6와 구간 방식 v7이며 예전 기록과 섞지 않습니다.
-- **v2~v5 리플레이는 재생할 수 없습니다.** 연쇄 번개의 대상 수 제한을 없애면서 같은 입력이 다른 판이 되기 때문입니다. 순위표는 `GET /api/leaderboard?version=2`~`5`로 계속 조회할 수 있고(`replayable: false`), 리플레이 요청은 `410 replay_unsupported`를 돌려줍니다. 입력 기록은 DB에 남습니다.
+- **v2~v5는 재생만 됩니다.** 연쇄 번개의 대상 수 제한을 없애기 전의 수치라서, 그때의 엔진을 동결해([shared/legacy](shared/legacy), [csharp/LastEmber.Core/Legacy](csharp/LastEmber.Core/Legacy)) 기록의 버전에 따라 골라 씁니다. 발급·확정·검증은 계속 거절합니다. 웹은 v2~v5를 모두, Unity는 v2·v3을 재생합니다(v4·v5는 웹 전용 버전). 순위표는 `GET /api/leaderboard?version=2`~`5`, 리플레이는 `GET /api/runs/:id/replay`로 받지만, 두 클라이언트의 화면에는 현재 버전 순위표만 있어 옛 판을 고르는 버튼은 없습니다. 엔진이 없는 버전(v1 등)의 리플레이 요청은 `410 replay_unsupported`를 돌려줍니다.
 - 서버·웹·Unity는 함께 업데이트해야 랭킹에 기록됩니다. 한쪽만 이전 버전이면 오프라인으로 진행하거나 `409 version_mismatch`로 거절됩니다. 기기에 저장한 최고 점수는 규칙 버전을 구분하지 않습니다.
 
 ## C# 코어 (Unity용) — [csharp/LastEmber.Core](csharp/LastEmber.Core)
 
 시뮬레이션 코어를 C#으로 포팅했습니다. `UnityEngine`을 참조하지 않는 순수 C#(.NET Standard 2.1, C# 9)이고 asmdef를 포함하고 있어, 폴더를 Unity 프로젝트의 `Assets`에 넣으면 어셈블리로 잡히도록 구성했습니다.
 
-**TypeScript 버전과 결과가 같습니다.** `npm run verify:csharp`는 TS 봇이 플레이한 판의 입력 기록을 C#으로 재실행해서 점수·처치 수·틱 수·체크섬을 비교합니다. 단일 시드 규칙(v6) 10판(승리 6, 사망 4, 진화 4종·엘리트·자폭병 연쇄·보스 돌진이 모두 나오도록 시드를 고름)과 구간 랭킹 규칙(v7) 6판에 더해, 구간 시드가 모자라 도중에 멈추는 v7 리플레이 1건(`finished=false`)까지 확인합니다. 리플레이 형식 `{version, seed, segmentFrames, segmentSeeds, inputs, result}`와 구간 길이 상수(`SEGMENT_FRAMES`)도 TypeScript와 C#이 같은 픽스처로 대조합니다. 전부 일치합니다. 따라서 C# 클라이언트가 만든 입력 기록도 이 저장소의 Node 서버가 그대로 검증할 수 있습니다.
+**TypeScript 버전과 결과가 같습니다.** `npm run verify:csharp`는 TS 봇이 플레이한 판의 입력 기록을 C#으로 재실행해서 점수·처치 수·틱 수·체크섬을 비교합니다. 단일 시드 규칙(v6) 10판(승리 6, 사망 4, 진화 4종·엘리트·자폭병 연쇄·보스 돌진이 모두 나오도록 시드를 고름)과 구간 랭킹 규칙(v7) 6판에 더해, 구간 시드가 모자라 도중에 멈추는 v7 리플레이 1건(`finished=false`)까지 확인합니다. 리플레이 형식 `{version, seed, segmentFrames, segmentSeeds, inputs, result}`와 구간 길이 상수(`SEGMENT_FRAMES`)도 TypeScript와 C#이 같은 픽스처로 대조합니다. 옛 서버에서 녹화한 v2~v5 12판은 동결한 옛 코어(`Legacy/`)로 같은 방식으로 대조합니다. 전부 일치합니다. 따라서 C# 클라이언트가 만든 입력 기록도 이 저장소의 Node 서버가 그대로 검증할 수 있습니다.
 
 포팅하면서 맞춘 것들입니다.
 

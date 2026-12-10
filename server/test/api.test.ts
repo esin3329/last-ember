@@ -506,7 +506,7 @@ function insertVerified(target: DatabaseSync, id: string, version: number, score
   ).run(id, version, score, inputs);
 }
 
-test('폐기한 버전(v2~v5)은 순위표만 조회되고, 발급과 리플레이는 거절하며 현재 순위표에 섞이지 않는다', async () => {
+test('폐기한 버전(v2~v5)은 순위표와 리플레이만 되고, 발급은 거절하며 현재 순위표에 섞이지 않는다', async () => {
   const b = browser();
   for (const version of RETIRED_SIM_VERSIONS) {
     const id = `00000000-0000-4000-8000-0000000000a${version}`;
@@ -518,13 +518,13 @@ test('폐기한 버전(v2~v5)은 순위표만 조회되고, 발급과 리플레�
 
     const board = await b.api('GET', `/api/leaderboard?version=${version}`);
     assert.equal(board.status, 200);
-    assert.equal(board.json.replayable, false);
+    assert.equal(board.json.replayable, true);
     assert.deepEqual(board.json.entries.map((e: { runId: string }) => e.runId), [id]);
 
     const replay = await b.api('GET', `/api/runs/${id}/replay`);
-    assert.equal(replay.status, 410);
-    assert.deepEqual(replay.json, { error: 'replay_unsupported', simVersion: version });
-    assert.equal(store.getRun(id)?.inputs, '[4,60]', '기록은 지우지 않는다');
+    assert.equal(replay.status, 200);
+    assert.equal(replay.json.simVersion, version);
+    assert.deepEqual(replay.json.inputs, [4, 60]);
 
     for (const current of [SIM_VERSION, WEB_SIM_VERSION]) {
       const live = await b.api('GET', `/api/leaderboard?limit=50&version=${current}`);
@@ -533,6 +533,18 @@ test('폐기한 버전(v2~v5)은 순위표만 조회되고, 발급과 리플레�
     }
   }
   assert.equal((await b.api('GET', '/api/leaderboard?version=9')).status, 400);
+});
+
+test('맞는 엔진이 없는 버전의 리플레이는 410으로 거절하고 기록은 남긴다', async () => {
+  const b = browser();
+  for (const version of [1, 9]) {
+    const id = `00000000-0000-4000-8000-0000000000b${version}`;
+    insertVerified(db, id, version, 1);
+    const replay = await b.api('GET', `/api/runs/${id}/replay`);
+    assert.equal(replay.status, 410);
+    assert.deepEqual(replay.json, { error: 'replay_unsupported', simVersion: version });
+    assert.equal(store.getRun(id)?.inputs, '[4,60]');
+  }
 });
 
 /** 구 빌드·혼합 배포 시나리오용 별도 서버. 한도는 실제 값을 쓴다. */
@@ -588,7 +600,7 @@ test('버전 없는 순위표 조회(구 Unity)는 현재 버전이 아니라 v3
     const board = await b.api('GET', '/api/leaderboard?limit=10');
     assert.equal(board.status, 200);
     assert.equal(board.json.simVersion, 3);
-    assert.equal(board.json.replayable, false);
+    assert.equal(board.json.replayable, true);
     assert.deepEqual(board.json.entries.map((e: { runId: string }) => e.runId), ['old']);
 
     const current = await b.api('GET', BOARD_PATH);

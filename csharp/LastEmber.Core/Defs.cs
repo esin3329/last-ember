@@ -55,7 +55,7 @@ namespace LastEmber.Core
     public static class Defs
     {
         // 규칙 버전. shared/defs.ts와 같다. v6는 구간 시드 없음(웹 랭킹·오프라인), v7(랭킹)은 SegmentFrames마다 RNG를 새 시드로 맞춘다.
-        // v2~v5는 이전 수치라서 이 코어로는 재생할 수 없다.
+        // v2~v5는 이전 수치다. v2·v3은 Legacy/의 동결본으로 재생만 한다(ISim.cs의 Playback).
         public const int SimVersion = 7;
         public const int SingleSeedSimVersion = 6;
 

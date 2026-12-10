@@ -179,7 +179,7 @@ namespace LastEmber.UnityClient
         /// 시뮬레이션 상태를 그린다. alpha는 이전 틱과 현재 틱 사이 보간 계수(0~1).
         /// 이펙트는 Time.deltaTime으로 흘러가므로 일시정지(timeScale 0)에서는 멈춘다.
         /// </summary>
-        public void Render(Sim sim, float alpha)
+        public void Render(ISim sim, float alpha)
         {
             EnsureInit();
             if (sim == null) return;
@@ -231,7 +231,7 @@ namespace LastEmber.UnityClient
         /// sim.Events(마지막 Step의 결과)를 파티클·링·화면 효과와 효과음으로 바꾼다.
         /// 토스트 같은 UI 문구와 피격 정지(hitstop)는 호출하는 쪽이 같은 이벤트를 보고 처리한다.
         /// </summary>
-        public void PlayEvents(Sim sim)
+        public void PlayEvents(ISim sim)
         {
             EnsureInit();
             if (sim == null) return;

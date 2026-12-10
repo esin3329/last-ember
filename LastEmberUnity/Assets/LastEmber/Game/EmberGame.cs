@@ -16,7 +16,7 @@ namespace LastEmber.UnityClient
         [SerializeField] string rankedServer = "";
         [SerializeField] TMPro.TMP_FontAsset font;
         Mode mode;
-        Sim sim;
+        ISim sim; // 리플레이에서는 기록의 규칙 버전에 맞는 엔진(옛 엔진 포함)
         RankedApi api;
         CancellationTokenSource lifetime;
         InputRecorder recorded, segment;
@@ -286,13 +286,15 @@ namespace LastEmber.UnityClient
 
         bool StartReplay(ReplayData replay)
         {
-            if (replay == null || Defs.SegmentFramesFor(replay.simVersion) < 0 || replay.inputs == null || replay.inputs.Length == 0) return false;
+            if (replay == null || replay.inputs == null || replay.inputs.Length == 0) return false;
+            ISim playback = Playback.Create(replay.simVersion, replay.seed);
+            if (playback == null) return false;
             NewScreen(Mode.Replay);
             replayInputs = replay.inputs;
             replaySeeds = replay.segmentSeeds ?? Array.Empty<int>();
             replaySeed = replayOffset = replayRemaining = 0;
             replaySpeed = 1;
-            sim = new Sim(replay.seed, true, Defs.SegmentFramesFor(replay.simVersion));
+            sim = playback;
             SetScreen(hud);
             SetNotice("Replay");
             return true;

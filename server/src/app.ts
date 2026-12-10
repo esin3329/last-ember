@@ -11,7 +11,7 @@
 //   5. GET  /api/leaderboard                검증된 기록만 노출
 //   6. GET  /api/runs/:id/replay            검증된 판의 시드(+v7이면 구간 시드)와 입력
 // 웹 랭킹(v6)은 구간 확정 없이 4번에 입력 전체를 담는다.
-// 폐기한 버전(RETIRED_SIM_VERSIONS)은 순위표만 읽을 수 있고, 발급·확정·검증·리플레이는 거절한다.
+// 폐기한 버전(RETIRED_SIM_VERSIONS)은 순위표와 리플레이(동결한 옛 엔진)만 읽을 수 있고, 발급·확정·검증은 거절한다.
 
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { NO_TRUSTED_PROXY, type TrustProxyConfig, isTrustedPeer, resolveClientIp } from './trustedProxy.ts';
@@ -20,6 +20,7 @@ import { isIP } from 'node:net';
 import type { TLSSocket } from 'node:tls';
 import { RETIRED_SIM_VERSIONS, SIM_VERSION, TICK_RATE, WEB_SIM_VERSION, rulesFor } from '../../shared/defs.ts';
 import { countTicks } from '../../shared/input.ts';
+import { replayEngineFor } from '../../shared/replayEngine.ts';
 import type { AppLogEvent } from './logging.ts';
 import {
   MAX_RUN_FRAMES,
@@ -255,7 +256,7 @@ export function createApp(deps: AppDeps): Server {
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
       // 이전 버전의 기록도 version 쿼리로 조회할 수 있다.
       const version = Number(url.searchParams.get('version') ?? UNVERSIONED_BOARD_VERSION);
-      const replayable = rulesFor(version) !== null;
+      const replayable = replayEngineFor(version) !== null;
       if (!replayable && !RETIRED_SIM_VERSIONS.includes(version)) throw new HttpError(400, 'unknown_version');
       const rows = store.leaderboard(version, limit).map((r, i) => ({
         rank: i + 1,
@@ -279,8 +280,8 @@ export function createApp(deps: AppDeps): Server {
         if (!readLimit.take(ip, now())) throw new HttpError(429, 'rate_limited');
         const run = store.getRun(id);
         if (!run || run.status !== 'verified' || !run.inputs) throw new HttpError(404, 'run_not_found');
-        // 이전 수치의 입력을 지금 엔진에 돌리면 다른 판이 되므로 내보내지 않는다. 기록은 DB에 남는다.
-        if (!rulesFor(run.sim_version)) throw new HttpError(410, 'replay_unsupported', { simVersion: run.sim_version });
+        // 맞는 엔진이 없는 버전의 입력은 다른 판이 되므로 내보내지 않는다. 기록은 DB에 남는다.
+        if (!replayEngineFor(run.sim_version)) throw new HttpError(410, 'replay_unsupported', { simVersion: run.sim_version });
         return send(res, 200, {
           seed: run.seed,
           simVersion: run.sim_version,

@@ -86,7 +86,7 @@ namespace LastEmber.Core
     {
         const double Cell = 64;
         const int GW = 38; // ceil(2400 / 64)
-        const int MaxEnemies = 320;
+        public const int MaxEnemies = 320;
         const int SoftCap = 290;
         const double MaxR = 44;
         const int MaxGems = 350;
@@ -957,8 +957,8 @@ namespace LastEmber.Core
                         chainCd = CdTicks(Defs.ChainCd[lv] * (evo ? Defs.ThunderCdMul : 1));
                         double dmg = Defs.ChainDmg[lv] * dmgMul * (evo ? Defs.ThunderDmgMul : 1);
                         List<double> pts = Emit ? new List<double> { p.X, p.Y } : null;
-                        int hops = (evo ? Defs.ThunderJumps : Defs.ChainJumps[lv]) + 1;
-                        while (cur != null && hops-- > 0)
+                        // 대상 수 제한은 없다. 맞은 적은 표시해서 다시 고르지 않으므로 반드시 끝난다.
+                        while (cur != null)
                         {
                             cur.Mark = mark;
                             if (pts != null) { pts.Add(cur.X); pts.Add(cur.Y); }

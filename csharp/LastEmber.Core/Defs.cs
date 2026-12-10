@@ -164,7 +164,6 @@ namespace LastEmber.Core
         public const double NovaKb = 300;
 
         public static readonly int[] ChainCd = { 96, 90, 84, 76, 68 };
-        public static readonly int[] ChainJumps = { 3, 4, 5, 6, 8 };
         public static readonly double[] ChainDmg = { 15, 19, 23, 28, 34 };
         public const double ChainRange = 380;
         public const double ChainJumpRange = 175;
@@ -184,7 +183,6 @@ namespace LastEmber.Core
         public const double BloomHealPerHit = 0.8;
         public const double BloomHealMax = 14;
 
-        public const int ThunderJumps = 12;
         public const double ThunderDmgMul = 1.2;
         public const double ThunderCdMul = 0.8;
         public const int ThunderStun = 36;

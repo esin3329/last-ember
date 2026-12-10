@@ -1,3 +1,4 @@
+using LastEmber.Core;
 using UnityEngine;
 
 namespace LastEmber.UnityClient
@@ -39,7 +40,7 @@ namespace LastEmber.UnityClient
         public const int MaxTexts = 48;
         public const int MaxRings = 64;
         public const int MaxBolts = 16;
-        public const int MaxBoltFloats = 64;
+        public const int MaxBoltFloats = (Sim.MaxEnemies + 1) * 2; // 시작점 + 모든 적
 
         public readonly Particle[] Particles = new Particle[MaxParticles];
         public int ParticleCount;

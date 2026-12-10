@@ -170,7 +170,6 @@ export const NOVA = {
 };
 export const CHAIN = {
   cd: [96, 90, 84, 76, 68],
-  jumps: [3, 4, 5, 6, 8],
   dmg: [15, 19, 23, 28, 34],
   range: 380,
   jumpRange: 175,
@@ -180,7 +179,7 @@ export const CHAIN = {
 export const SUNLANCE = { dmgMul: 1.25, pierceAdd: 2, blastR: 64, blastMul: 0.6 };
 export const TEMPEST = { blades: 6, radius: 108, dmgMul: 1.25, eraseR: 24 };
 export const BLOOM = { radiusMul: 1.25, healPerHit: 0.8, healMax: 14 };
-export const THUNDER = { jumps: 12, dmgMul: 1.2, cdMul: 0.8, stun: 36 };
+export const THUNDER = { dmgMul: 1.2, cdMul: 0.8, stun: 36 };
 
 export interface UpgradeMeta {
   name: string;
@@ -206,7 +205,7 @@ export const UPGRADE_META: readonly UpgradeMeta[] = [
   },
   {
     name: '연쇄 번개', icon: 'ϟ', color: '#fff27a', weapon: true, evo: false,
-    desc: (l) => `적 ${CHAIN.jumps[l - 1] + 1}명에게 튀는 번개 · 피해 ${CHAIN.dmg[l - 1]}`,
+    desc: (l) => `가까운 적에게 계속 튀는 번개 · 피해 ${CHAIN.dmg[l - 1]}`,
   },
   { name: '화력', icon: '▲', color: '#ff7a6b', weapon: false, evo: false, desc: (l) => `모든 피해 +${l * 12}%` },
   { name: '가속', icon: '»', color: '#8dffb0', weapon: false, evo: false, desc: (l) => `무기 재사용 대기 -${l * 8}%` },
@@ -228,6 +227,6 @@ export const UPGRADE_META: readonly UpgradeMeta[] = [
   },
   {
     name: '뇌신', icon: '☇', color: '#fff7b0', weapon: true, evo: true,
-    desc: () => `연쇄 번개 진화 · 적 ${THUNDER.jumps + 1}명 · 맞은 적은 잠시 마비`,
+    desc: () => `연쇄 번개 진화 · 피해 +${Math.round((THUNDER.dmgMul - 1) * 100)}% · 재사용 대기 -${Math.round((1 - THUNDER.cdMul) * 100)}% · 맞은 적은 잠시 마비`,
   },
 ];

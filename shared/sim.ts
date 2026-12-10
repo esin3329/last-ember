@@ -142,7 +142,7 @@ export interface SimState {
 
 const CELL = 64;
 const GW = Math.ceil(ARENA / CELL);
-const MAX_ENEMIES = 320;
+export const MAX_ENEMIES = 320;
 const SOFT_CAP = 290;
 const MAX_R = 44;
 const MAX_GEMS = 350;
@@ -924,8 +924,8 @@ function fireWeapons(s: SimState): void {
         s.chainCd = cdTicks(s, CHAIN.cd[lv] * (evo ? THUNDER.cdMul : 1));
         const dmg = CHAIN.dmg[lv] * s.dmgMul * (evo ? THUNDER.dmgMul : 1);
         const pts: number[] | null = s.emit ? [p.x, p.y] : null;
-        let hops = (evo ? THUNDER.jumps : CHAIN.jumps[lv]) + 1;
-        while (cur && hops-- > 0) {
+        // 대상 수 제한은 없다. 맞은 적은 표시해서 다시 고르지 않으므로 반드시 끝난다.
+        while (cur) {
           cur.mark = mark;
           if (pts) pts.push(cur.x, cur.y);
           const cx = cur.x;

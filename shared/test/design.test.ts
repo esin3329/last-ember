@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BOMBER, BOSS_CHARGE, ENEMY_DEFS, Kind, PLAYER_HP, Up, comboTier } from '../defs.ts';
+import { BOMBER, BOSS_CHARGE, CHAIN, ENEMY_DEFS, Kind, PLAYER_HP, THUNDER, Up, comboTier } from '../defs.ts';
 import type { InputFrame } from '../input.ts';
 import { type Enemy, type SimState, canEvolve, createSim, step } from '../sim.ts';
 
@@ -122,4 +122,29 @@ test('체력 50% 이하 보스는 예고 후 고정된 방향으로 돌진한다
   const before = boss.x;
   run(s, 1);
   assert.ok(before - boss.x > 9, '돌진 속도로 플레이어 쪽(-x)으로 이동');
+});
+
+test('연쇄 번개와 뇌신은 대상 수 제한 없이, 도약 거리 안의 가장 가까운 적을 한 번씩 잇는다', () => {
+  for (const evo of [false, true]) {
+    const s = createSim(8, true);
+    s.boltCd = 1e9;
+    s.chainCd = 1;
+    s.levels[Up.Chain] = evo ? 5 : 1;
+    s.levels[Up.Thunder] = evo ? 1 : 0;
+    // 넣는 순서를 섞어도 가까운 순서로 이어져야 한다.
+    const line = Array.from({ length: 30 }, (_, i) => (i * 7) % 30)
+      .map((i) => ({ i, e: put(s, Kind.Chaser, 100 + i * 34, 0, { hp: 1000 }) }))
+      .sort((a, b) => a.i - b.i)
+      .map((x) => x.e);
+    // 플레이어 반대편: 첫 타격 사거리와 도약 거리 모두 밖.
+    const apart = put(s, Kind.Chaser, -(CHAIN.range + 100), 0, { hp: 1000 });
+    step(s, idle, true); // 스폰 연출 없이 배치한 적만 둔다
+
+    const chain = s.events.find((event) => event.t === 'chain');
+    assert.ok(chain && chain.t === 'chain');
+    assert.deepEqual(chain.pts.slice(2), line.flatMap((e) => [e.x, e.y]));
+    const dmg = CHAIN.dmg[evo ? 4 : 0] * (evo ? THUNDER.dmgMul : 1);
+    for (const e of line) assert.equal(e.hp, 1000 - dmg);
+    assert.equal(apart.hp, 1000, '도약 거리 밖의 적에게는 닿지 않는다');
+  }
 });

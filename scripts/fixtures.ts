@@ -12,8 +12,8 @@ import { simulate } from '../shared/replay.ts';
 import { makeRng, nextU32 } from '../shared/rng.ts';
 import { playBot } from '../shared/test/helpers.ts';
 
-// 승리/사망, 짧은 판/긴 판이 섞이도록 고른 시드. 112·148은 생명 파동·폭풍 고리 진화가 나오는 판이다.
-const seeds = [7919, 15838, 23757, 39595, 20260101, 764885647, 1, 2147483646, 112, 148];
+// 승리/사망, 짧은 판/긴 판이 섞이도록 고른 시드. 15838·115는 생명 파동·폭풍 고리 진화가 나오는 판이다.
+const seeds = [7919, 15838, 104, 39595, 20260101, 122, 121, 2147483646, 112, 115];
 const v3Seeds = [7919, 20260101, 112, 148, 1, 764885647];
 
 const rng = makeRng(1);

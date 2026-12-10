@@ -118,6 +118,7 @@ body.tutorial #timer, body.tutorial #phase { display: none; }
 .name { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 14px; }
 .name input {
   flex: 1;
+  width: 0; /* 입력칸의 기본 너비가 320px 화면에서 패널을 밀어내지 않게 한다 */
   min-width: 0;
   font: inherit;
   font-weight: 700;
@@ -129,6 +130,16 @@ body.tutorial #timer, body.tutorial #phase { display: none; }
   user-select: text;
 }
 .keys { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; color: var(--dim); font-size: 14px; }
+
+/* ── 무기 진화 도감 ── */
+.guide { border-top: 1px solid var(--line); margin-bottom: -10px; word-break: keep-all; overflow-wrap: anywhere; }
+.guide summary { min-height: 44px; padding: 11px 4px; font-weight: 700; border-radius: 8px; cursor: pointer; }
+.guide summary:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+.guide .hint { margin: 0 0 10px; }
+#evo-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+#evo-list li { display: grid; gap: 2px; padding: 8px 12px; border-left: 3px solid var(--c); border-radius: 8px; background: rgba(255, 255, 255, 0.035); font-size: 14px; line-height: 1.45; }
+#evo-list strong { color: var(--c); font-size: 15px; font-weight: 800; }
+#evo-list small { color: var(--dim); font-size: 12px; }
 
 .board h2 { display: flex; align-items: center; justify-content: space-between; }
 .net { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); color: var(--dim); }

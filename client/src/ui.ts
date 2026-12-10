@@ -5,6 +5,7 @@
 import { BOSS_TICK, DASH_CD, DT, EVOLUTIONS, Kind, UPGRADE_META, comboTier, maxLevel } from '../../shared/defs.ts';
 import type { SimState } from '../../shared/sim.ts';
 import type { BoardEntry } from './api.ts';
+import { evolutionRecipes } from './evolutionGuide.ts';
 
 const ICON_NAMES = [
   'bolt', 'orbit', 'nova', 'chain', 'might', 'haste', 'swift', 'vital', 'magnet', 'regen',
@@ -141,6 +142,28 @@ function buildChips(levels: number[]): HTMLElement[] {
 export function showMenu(on: boolean): void {
   show(el.menu, on);
 }
+
+// ── 무기 진화 도감 ──
+// keyboard.ts가 window에서 Enter(튜토리얼 시작)와 Space(스크롤 차단)를 가로챈다.
+// 여기서는 전파만 막아 summary의 기본 펼치기/접기 동작을 살린다.
+$('guide-summary').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+});
+
+$('evo-list').replaceChildren(
+  ...evolutionRecipes().map((r) => {
+    const li = document.createElement('li');
+    li.style.setProperty('--c', r.color);
+    const name = document.createElement('strong');
+    name.textContent = r.evolved;
+    const need = document.createElement('span');
+    need.textContent = `${r.weapon} Lv${r.weaponLevel}(MAX) + ${r.passive} Lv${r.passiveLevel} 이상`;
+    const desc = document.createElement('small');
+    desc.textContent = r.desc;
+    li.append(name, need, desc);
+    return li;
+  }),
+);
 
 export function setNet(state: 'on' | 'off' | 'wait'): void {
   el.net.className = `net ${state === 'wait' ? '' : state}`;

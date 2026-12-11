@@ -49,7 +49,27 @@ const SHAPES: number[][] = [
   polygon(12, 0.62), // Bomber: 가시 달린 기뢰
 ];
 
-function glowSprite(color: string, size = 64): HTMLCanvasElement {
+// 런타임에 그린 캔버스를 drawImage 소스로 쓰면 GPU 캔버스에서 매우 느리다.
+// 디코드를 마친 <img>로 바꿔 쓰고, 그전까지는(또는 변환에 실패하면) 캔버스를 그대로 그린다.
+interface Baked {
+  source: CanvasImageSource | null;
+}
+
+function bake(canvas: HTMLCanvasElement, into: Baked = { source: null }): Baked {
+  into.source = canvas;
+  // toDataURL()/decode()는 동기 예외(오염된 캔버스의 SecurityError 등)를 던질 수 있다.
+  // 어떤 실패든 원본 캔버스가 소스로 남도록 한다.
+  try {
+    const image = new Image();
+    image.src = canvas.toDataURL();
+    image.decode().then(() => { into.source = image; }, () => {});
+  } catch {
+    // 캔버스 폴백 유지
+  }
+  return into;
+}
+
+function glowSprite(color: string, size = 64): Baked {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d')!;
@@ -59,21 +79,22 @@ function glowSprite(color: string, size = 64): HTMLCanvasElement {
   grad.addColorStop(1, color + '00');
   g.fillStyle = grad;
   g.fillRect(0, 0, size, size);
-  return c;
+  return bake(c);
 }
 
 function loadSprite(url: string) {
   const image = new Image();
-  const flash = document.createElement('canvas');
-  flash.width = flash.height = 0;
+  const flash: Baked = { source: null }; // 흰색 실루엣. 원본을 읽기 전까지는 null
   image.addEventListener('load', () => {
-    flash.width = image.naturalWidth;
-    flash.height = image.naturalHeight;
-    const ctx = flash.getContext('2d')!;
+    const c = document.createElement('canvas');
+    c.width = image.naturalWidth;
+    c.height = image.naturalHeight;
+    const ctx = c.getContext('2d')!;
     ctx.drawImage(image, 0, 0);
     ctx.globalCompositeOperation = 'source-in';
     ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, flash.width, flash.height);
+    ctx.fillRect(0, 0, c.width, c.height);
+    bake(c, flash);
   }, { once: true });
   image.src = url;
   return { image, flash };
@@ -222,7 +243,7 @@ export class Renderer {
       ctx.stroke();
 
       // 대상의 국소 광원
-      const glow = b.evo ? this.glowLance : this.glowBolt;
+      const glow = (b.evo ? this.glowLance : this.glowBolt).source!;
       const size = n * 8;
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.7 * alpha;
@@ -422,7 +443,7 @@ export class Renderer {
       const x = g.px + (g.x - g.px) * a;
       const y = g.py + (g.y - g.py) * a;
       const sz = g.value >= 3 ? 26 : 18;
-      ctx.drawImage(this.glowGem, x - sz / 2, y - sz / 2, sz, sz);
+      ctx.drawImage(this.glowGem.source!, x - sz / 2, y - sz / 2, sz, sz);
     }
 
     this.drawn = 0;
@@ -431,10 +452,10 @@ export class Renderer {
       const x = e.px + (e.x - e.px) * a;
       const y = e.py + (e.y - e.py) * a;
       const sz = e.r * 4.6;
-      ctx.drawImage(this.glows[e.kind], x - sz / 2, y - sz / 2, sz, sz);
+      ctx.drawImage(this.glows[e.kind].source!, x - sz / 2, y - sz / 2, sz, sz);
       if (e.elite) {
         const es = e.r * (5.5 + 0.6 * Math.sin(o.time * 5));
-        ctx.drawImage(this.glowElite, x - es / 2, y - es / 2, es, es);
+        ctx.drawImage(this.glowElite.source!, x - es / 2, y - es / 2, es, es);
       }
       this.drawn++;
     }
@@ -442,7 +463,7 @@ export class Renderer {
     // 보물 상자
     for (const c of s.chests) {
       const sz = 70 + 10 * Math.sin(o.time * 4);
-      ctx.drawImage(this.glowElite, c.x - sz / 2, c.y - sz / 2, sz, sz);
+      ctx.drawImage(this.glowElite.source!, c.x - sz / 2, c.y - sz / 2, sz, sz);
     }
 
     // 플레이어 탄환: 진행 방향 반대로 꼬리를 그린다 (태양창은 빛을 두른다)
@@ -452,7 +473,7 @@ export class Renderer {
         if (b.hostile) continue;
         const x = b.px + (b.x - b.px) * a;
         const y = b.py + (b.y - b.py) * a;
-        ctx.drawImage(this.glowLance, x - 16, y - 16, 32, 32);
+        ctx.drawImage(this.glowLance.source!, x - 16, y - 16, 32, 32);
       }
     }
     ctx.beginPath();
@@ -472,7 +493,7 @@ export class Renderer {
       if (!b.hostile || b.x < vx0 || b.x > vx1 || b.y < vy0 || b.y > vy1) continue;
       const x = b.px + (b.x - b.px) * a;
       const y = b.py + (b.y - b.py) * a;
-      ctx.drawImage(this.glowHostile, x - 14, y - 14, 28, 28);
+      ctx.drawImage(this.glowHostile.source!, x - 14, y - 14, 28, 28);
     }
 
     const px = p.px + (p.x - p.px) * a;
@@ -491,7 +512,7 @@ export class Renderer {
       for (let i = 0; i < bladeCount; i++) {
         const bx = px + this.blades[i * 2] * radius;
         const by = py + this.blades[i * 2 + 1] * radius;
-        ctx.drawImage(this.glowBlade, bx - 30, by - 30, 60, 60);
+        ctx.drawImage(this.glowBlade.source!, bx - 30, by - 30, 60, 60);
       }
     }
 
@@ -515,7 +536,7 @@ export class Renderer {
 
     if (o.showPlayer) {
       const gs = p.dashT > 0 ? 150 : 110;
-      ctx.drawImage(this.glowPlayer, px - gs / 2, py - gs / 2, gs, gs);
+      ctx.drawImage(this.glowPlayer.source!, px - gs / 2, py - gs / 2, gs, gs);
     }
 
     // ── 일반 합성 레이어: 선명한 외곽선 ──
@@ -564,8 +585,8 @@ export class Renderer {
             }
           }
           const r = e.r;
-          if (sprite.flash.width) {
-            const image = pass === 1 ? sprite.flash : sprite.image;
+          if (sprite.flash.source) {
+            const image = pass === 1 ? sprite.flash.source : sprite.image;
             // 비대칭 스프라이트의 코어가 충돌 중심에 놓이도록 보정한다.
             drawSprite(ctx, image, x, y, ux, uy, r * sprite.scale, sprite.pivot);
             continue;
@@ -667,8 +688,9 @@ export class Renderer {
     if (o.showPlayer) {
       // 피격 무적 중에는 깜빡인다
       const blink = p.iframes > 0 && Math.floor(o.time * 20) % 2 === 0;
-      if (!blink && this.playerSprite.flash.width) {
-        const image = p.dashT > 0 ? this.playerSprite.flash : this.playerSprite.image;
+      const flash = this.playerSprite.flash.source;
+      if (!blink && flash) {
+        const image = p.dashT > 0 ? flash : this.playerSprite.image;
         if (p.dashT > 0 || this.reducedMotion.matches) {
           drawSprite(ctx, image, px, py, p.fx, p.fy, PLAYER_SPRITE_SIZE, PLAYER_SPRITE_PIVOT);
         } else {

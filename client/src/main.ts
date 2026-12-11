@@ -581,6 +581,7 @@ const ISSUE_ERRORS: Record<string, string> = {
   quota_exceeded: '30분 발급 한도에 도달했습니다',
   ip_quota_exceeded: '이 네트워크의 발급 한도에 도달했습니다',
   server_busy: '서버가 바쁩니다',
+  rate_limited: '요청이 너무 많습니다',
 };
 
 // ───────────────────────── 입력 바인딩 ─────────────────────────

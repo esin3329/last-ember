@@ -59,26 +59,34 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs =
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!(res.headers.get('content-type') ?? '').includes('application/json')) return null;
-    return { status: res.status, data: (await res.json()) as T };
+    const data: unknown = await res.json();
+    // 프록시 등이 돌려준 null·배열·원시값 본문, 또는 error 문자열이 없는 오류 본문은 서버 응답으로 보지 않는다.
+    if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
+    if (!res.ok && typeof (data as { error?: unknown }).error !== 'string') return null;
+    return { status: res.status, data: data as T };
   } catch {
     return null;
   }
 }
 
+function isIssuedRun(v: Partial<IssuedRun>): v is IssuedRun {
+  return typeof v.runId === 'string' && typeof v.seed === 'number' && typeof v.simVersion === 'number' && typeof v.segmentFrames === 'number';
+}
+
 export async function issueRun(): Promise<IssueOutcome> {
   const r = await call<IssuedRun & { error?: string; retryAfterMs?: number }>('POST', `/api/runs?version=${WEB_SIM_VERSION}`, undefined, 2000);
   if (!r) return { kind: 'offline' };
-  if (r.status === 201) return { kind: 'ok', run: r.data };
+  if (r.status === 201) return isIssuedRun(r.data) ? { kind: 'ok', run: r.data } : { kind: 'offline' };
   if (r.data.error === 'unknown_version' || r.data.error === 'version_mismatch') return { kind: 'outdated' };
   if (r.status === 429 || r.status === 503) {
-    return { kind: 'quota', error: r.data.error ?? 'unknown', retryAfterMs: r.data.retryAfterMs ?? 0 };
+    return { kind: 'quota', error: r.data.error ?? 'unknown', retryAfterMs: typeof r.data.retryAfterMs === 'number' ? r.data.retryAfterMs : 0 };
   }
   return { kind: 'offline' };
 }
 
 export async function fetchBoard(): Promise<BoardEntry[] | null> {
   const r = await call<{ entries: BoardEntry[] }>('GET', `/api/leaderboard?limit=10&version=${WEB_SIM_VERSION}`);
-  return r && r.status === 200 ? r.data.entries : null;
+  return r && r.status === 200 && Array.isArray(r.data.entries) ? r.data.entries : null;
 }
 
 export async function fetchReplay(runId: string): Promise<ReplayData | null> {

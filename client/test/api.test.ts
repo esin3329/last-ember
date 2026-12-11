@@ -70,3 +70,29 @@ test('제출이 version_mismatch로 거절되면 다시 보내지 않고 연결 
   assert.deepEqual(await submitRun('run', payload), { ok: false, error: 'internal' });
   assert.deepEqual(await submitRun('run', payload), { ok: false, error: 'network' });
 });
+
+test('오류·성공 본문이 객체가 아니면(null·배열·원시값) 던지지 않고 연결 실패로 본다', async () => {
+  for (const status of [200, 201, 502, 503]) {
+    for (const body of [null, [], ['x'], 'oops', 7]) {
+      fakeServer([[status, body]]);
+      assert.deepEqual(await issueRun(), { kind: 'offline' }, `${status} ${JSON.stringify(body)}`);
+      fakeServer([[status, body]]);
+      assert.deepEqual(await submitRun('run', payload), { ok: false, error: 'network' });
+    }
+  }
+});
+
+test('JSON 헤더지만 본문이 깨진 502는 연결 실패로 본다', async () => {
+  globalThis.fetch = (async () => new Response('not json', { status: 502, headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
+  assert.deepEqual(await issueRun(), { kind: 'offline' });
+  assert.deepEqual(await submitRun('run', payload), { ok: false, error: 'network' });
+});
+
+test('error 문자열이 없는 503 객체와 모양이 틀린 발급 성공 본문은 quota·ok로 보지 않는다', async () => {
+  for (const reply of [[503, {}], [503, { error: 5 }], [201, { runId: 'r' }]] as Reply[]) {
+    fakeServer([reply]);
+    assert.deepEqual(await issueRun(), { kind: 'offline' });
+  }
+  fakeServer([[429, { error: 'rate_limited' }]]);
+  assert.deepEqual(await issueRun(), { kind: 'quota', error: 'rate_limited', retryAfterMs: 0 });
+});

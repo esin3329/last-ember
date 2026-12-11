@@ -208,6 +208,8 @@ body.tutorial #timer, body.tutorial #phase { display: none; }
 #xpbar { position: absolute; left: var(--safe-left); right: var(--safe-right); top: var(--safe-top); height: 6px; background: rgba(255, 255, 255, 0.07); }
 #xpfill { height: 100%; width: 0; background: linear-gradient(90deg, #3ad6ff, var(--good)); box-shadow: 0 0 12px var(--good); transition: width 0.12s; }
 .hud-left { position: absolute; left: calc(18px + var(--safe-left)); top: calc(20px + var(--safe-top)); display: grid; gap: 6px; width: 250px; }
+/* 인셋만큼 HP 바가 가운데 HUD 쪽으로 밀리므로 그만큼 줄인다. 인셋이 0이면 250px 그대로다. */
+@media (min-width: 641px) { .hud-left { width: calc(250px - (var(--safe-left) + var(--safe-right)) / 2); } }
 .lv { font-size: 15px; color: var(--dim); }
 .lv b { color: var(--ink); font-size: 20px; }
 .bar { position: relative; height: 18px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); border: 1px solid var(--line); overflow: hidden; }

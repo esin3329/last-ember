@@ -12,6 +12,7 @@ import { type SimEvent, type SimState, createSim, resultOf, step } from '../../s
 import * as api from './api.ts';
 import { registerServiceWorker } from './pwa.ts';
 import { Sfx } from './audio.ts';
+import { FramePacer } from './framePacer.ts';
 import { Fx } from './fx.ts';
 import { Keyboard } from './keyboard.ts';
 import { MenuCursor } from './menuNav.ts';
@@ -702,21 +703,43 @@ ui.dom.banner.addEventListener('click', () => {
   updateBanner();
 });
 
-// 탭을 떠나면 자동 일시정지 (rAF가 멈춘 사이 적에게 맞는 일을 방지)
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && interactive() && !paused && !finished) togglePause();
-});
-
 // ───────────────────────── 메인 루프 ─────────────────────────
 
-let lastT = performance.now();
+const pacer = new FramePacer();
+let rafId = 0;
+
+function startLoop(): void {
+  cancelAnimationFrame(rafId);
+  pacer.reset();
+  rafId = requestAnimationFrame(loop);
+}
+
+// 탭을 떠나면 자동 일시정지하고(rAF가 멈춘 사이 적에게 맞는 일을 방지) 루프를 멈춘다.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    startLoop();
+    return;
+  }
+  if (interactive() && !paused && !finished) togglePause();
+  cancelAnimationFrame(rafId);
+});
+// 크기가 바뀌면 캔버스가 지워지므로 30fps 간격을 기다리지 않고 다시 그린다.
+window.addEventListener('resize', () => pacer.redraw());
 
 function loop(now: number): void {
-  const dt = Math.min((now - lastT) / 1000, 0.1);
-  lastT = now;
+  rafId = requestAnimationFrame(loop);
+  // 판이 멈춰 있는 화면(메뉴의 배경 데모, 일시정지, 결과)은 30fps. 플레이·튜토리얼·리플레이는 전속.
+  const idle = mode === 'menu' || paused || finished;
+  const elapsed = pacer.next(now, idle);
+  if (elapsed === null) return;
+  const dt = Math.min(elapsed / 1000, 0.1);
 
   if (!paused && !finished) advance(dt);
-  if (!paused) fx.update(dt);
+  if (!paused) {
+    // 파티클 감속은 호출 횟수에 비례하므로, 30fps에서는 나눠 불러 60fps와 같은 움직임을 낸다.
+    const parts = idle ? Math.max(1, Math.round(dt * 60)) : 1;
+    for (let i = 0; i < parts; i++) fx.update(dt / parts);
+  }
   currentCursor();
   sfx.setMusic(mode !== 'menu' && !paused && !finished && sim.phase === 'playing');
 
@@ -749,7 +772,6 @@ function loop(now: number): void {
         : null,
     );
   }
-  requestAnimationFrame(loop);
 }
 
 try {
@@ -760,7 +782,7 @@ try {
 registerServiceWorker();
 returnToMenu();
 void refreshBoard();
-requestAnimationFrame(loop);
+startLoop();
 
 // 개발 빌드 전용 훅: 콘솔에서 상태를 보거나 n틱을 빨리 감는다.
 if (import.meta.env.DEV) {

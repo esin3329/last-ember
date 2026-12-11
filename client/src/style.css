@@ -200,7 +200,7 @@ body.tutorial #timer, body.tutorial #phase { display: none; }
 .hud-right { position: absolute; right: calc(18px + var(--safe-right)); top: calc(20px + var(--safe-top)); text-align: right; display: grid; gap: 2px; font-size: 15px; }
 .hud-right .k { color: var(--dim); font-size: 12px; }
 .hud-right b { font-size: 20px; }
-#boss { position: absolute; left: 50%; top: calc(84px + var(--safe-top)); transform: translateX(-50%); width: min(520px, 60vw); text-align: center; }
+#boss { position: absolute; left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2); top: calc(84px + var(--safe-top)); transform: translateX(-50%); width: min(520px, 60vw, calc(100vw - 200px - var(--safe-left) - var(--safe-right))); text-align: center; }
 .boss-name { font-size: 13px; font-weight: 800; letter-spacing: 0.3em; color: #ff8fe6; margin-bottom: 4px; }
 .bar.boss { height: 12px; }
 .bar.boss > div { background: linear-gradient(90deg, #ff4fd8, #ff9be9); transition: transform 0.1s; }
@@ -292,7 +292,10 @@ body.playing #banner { bottom: calc(var(--play-banner-bottom, 22px) + var(--safe
 #stick { position: fixed; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.05); pointer-events: none; }
 #knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 179, 71, 0.75); box-shadow: 0 0 16px rgba(255, 150, 40, 0.6); transform: translate(-50%, -50%); }
 #dashbtn { position: fixed; right: calc(22px + var(--safe-right)); bottom: calc(30px + var(--safe-bottom)); width: 84px; height: 84px; border-radius: 50%; padding: 0; font-size: 16px; background: rgba(127, 227, 255, 0.16); border: 2px solid rgba(127, 227, 255, 0.6); color: #e8fbff; touch-action: none; }
-#pausebtn { position: fixed; right: calc(14px + var(--safe-right)); top: calc(120px + var(--safe-top)); width: 40px; height: 40px; padding: 0; border-radius: 10px; background: rgba(8, 10, 20, 0.6); }
+/* 낮은 화면에서는 대시 버튼(아래 인셋 포함)과 8px 이상 떨어지도록 올리되, 콤보 아래(114px)보다는 올리지 않는다. */
+#pausebtn { position: fixed; right: calc(14px + var(--safe-right)); top: max(calc(114px + var(--safe-top)), min(calc(120px + var(--safe-top)), calc(100vh - 162px - var(--safe-bottom)))); width: 40px; height: 40px; padding: 0; border-radius: 10px; background: rgba(8, 10, 20, 0.6); }
+/* 낮은 가로 화면(+아래 인셋)에서는 대시 버튼을 줄이고 내려 일시정지 버튼과 겹치지 않게 한다. */
+@media (max-height: 340px) { #dashbtn { width: 64px; height: 64px; bottom: calc(18px + var(--safe-bottom)); font-size: 14px; } }
 #banner { cursor: pointer; }
 
 /* ── 좁거나 낮은 화면 ── */
@@ -329,10 +332,6 @@ body.playing #banner { bottom: calc(var(--play-banner-bottom, 22px) + var(--safe
   #pausebtn, #replay-exit { top: calc(92px + var(--safe-top)); }
   /* 리플레이에서는 '메뉴로' 버튼을 비켜 가도록 보스 체력바를 좁힌다. */
   #hud:has(+ #replay-exit:not(.hidden)) #boss { width: calc(100vw - 184px - var(--safe-left) - var(--safe-right)); }
-}
-/* 아주 낮은 화면에서는 일시정지 버튼을 내리면 대시 버튼과 겹친다. */
-@media (max-height: 300px) {
-  #pausebtn { top: calc(92px + var(--safe-top)); }
 }
 
 /* 카드 3장이 가로로 들어가지 않으면 가로로 긴 카드로 바꿔 세로로 쌓는다 */

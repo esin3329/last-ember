@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MAX_ENEMIES } from '../../shared/sim.ts';
-import { Fx, MAX_BOLT_LINKS, MAX_BOLTS, MAX_LINK_SEGMENTS, boltAlpha } from '../src/fx.ts';
+import { Fx, MAX_BOLT_LINKS, MAX_BOLTS, MAX_CHAIN_CONTACTS, MAX_LINK_SEGMENTS, boltAlpha } from '../src/fx.ts';
 
 /** n번 도약하는 앵커 목록. 링크 길이는 넉넉히 길게 잡아 꺾임 상한에 닿게 한다. */
 function anchors(n: number): number[] {
@@ -50,6 +50,36 @@ test('발사 한 번의 도형 수와 동시에 남는 번개 수에 상한이 �
     assert.ok(b.path.length <= (MAX_BOLT_LINKS * MAX_LINK_SEGMENTS + 1) * 2);
     assert.ok(b.forks.length <= MAX_BOLT_LINKS * 6);
   }
+});
+
+test('접점 효과는 상한이 있고, 선은 모든 대상을 계속 잇는다', () => {
+  for (const links of [1, 2, 20, MAX_CHAIN_CONTACTS, MAX_CHAIN_CONTACTS + 1, 100, 250, MAX_ENEMIES]) {
+    for (const evo of [false, true]) {
+      const fx = new Fx();
+      const pts = anchors(links);
+      fx.bolt(pts, evo);
+      const [bolt] = fx.bolts;
+      assert.deepEqual(bolt.pts, pts);
+      assert.ok(passesThrough(bolt.path, pts), `${links}: 모든 구간이 그려져야 한다`);
+
+      const targets = bolt.contacts.map((i) => i / 2 - 1); // 0부터 센 대상 번호
+      assert.equal(targets.length, Math.min(links, MAX_CHAIN_CONTACTS));
+      assert.ok(targets.every((t, k) => Number.isInteger(t) && t >= 0 && t < links && (k === 0 || t > targets[k - 1])));
+      // 앞쪽 8개는 빠짐없이, 마지막 대상까지, 간격은 고르게
+      assert.deepEqual(targets.slice(0, Math.min(links, 8)), [0, 1, 2, 3, 4, 5, 6, 7].slice(0, links));
+      assert.equal(targets.at(-1), links - 1);
+      const gaps = targets.slice(8).map((t, k) => t - targets[k + 7]);
+      if (gaps.length) assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1, `${links}: ${gaps}`);
+    }
+  }
+});
+
+test('접점 선택은 대상 수만으로 정해진다 (난수·좌표와 무관)', () => {
+  const a = new Fx();
+  const b = new Fx();
+  a.bolt(anchors(250), false);
+  b.bolt(anchors(250).map((v) => v + 17), true);
+  assert.deepEqual(a.bolts[0].contacts, b.bolts[0].contacts);
 });
 
 test('대상이 없으면 번개를 만들지 않는다', () => {

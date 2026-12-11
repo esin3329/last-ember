@@ -21,12 +21,16 @@ export interface Bolt {
   pts: number[]; // 앵커: [시작점, 대상 1, 대상 2, …]
   path: number[]; // 앵커를 정확히 지나는 지그재그 (발사 때 한 번만 만든다)
   forks: number[]; // 진화 전용 곁가지. 가지 하나 = 점 3개(숫자 6개)
+  contacts: number[]; // 접점 효과를 그릴 대상의 pts 위치(x 좌표 인덱스)
   evo: boolean; life: number; max: number;
 }
 
 export const MAX_BOLTS = 8; // 동시에 남는 번개 수 (고배속 리플레이 대비)
 export const MAX_BOLT_LINKS = MAX_ENEMIES; // 한 번에 그리는 도약 수 (모든 적을 이어도 잘리지 않게)
 export const MAX_LINK_SEGMENTS = 7;
+/** 번개 한 줄기에서 접점 효과(광원·고리·불꽃)를 그리는 대상 수. 선은 모든 대상을 잇는다. */
+export const MAX_CHAIN_CONTACTS = 24;
+const HEAD_CHAIN_CONTACTS = 8; // 앞쪽 대상은 빠짐없이 표시
 const BOLT_SEGMENT = 24; // 꺾임 간격(px)
 
 /** 불투명도: 처음 40%는 그대로, 이후 부드럽게 0까지. 다시 밝아지지 않는다(깜빡임 없음). */
@@ -37,6 +41,19 @@ export function boltAlpha(b: Pick<Bolt, 'life' | 'max'>): number {
 
 const MAX_PARTICLES = 700;
 const MAX_TEXTS = 48;
+
+/** 접점 효과를 줄 대상의 pts 인덱스: 앞쪽은 모두, 나머지는 마지막 대상까지 고르게 고른다. */
+function pickContacts(links: number): number[] {
+  const count = Math.min(links, MAX_CHAIN_CONTACTS);
+  const head = links > MAX_CHAIN_CONTACTS ? HEAD_CHAIN_CONTACTS : count;
+  const out: number[] = [];
+  for (let k = 0; k < count; k++) {
+    // 링크 번호는 0부터. pts[0..1]은 시작점이라 한 칸 밀린다.
+    const link = k < head ? k : head - 1 + Math.floor(((k - head + 1) * (links - head)) / (count - head));
+    out.push((link + 1) * 2);
+  }
+  return out;
+}
 
 export class Fx {
   particles: Particle[] = [];
@@ -124,7 +141,8 @@ export class Fx {
     }
     const life = evo ? 0.34 : 0.26;
     if (this.bolts.length >= MAX_BOLTS) this.bolts.shift();
-    this.bolts.push({ pts: anchors, path, forks, evo, life, max: life });
+    const contacts = pickContacts(anchors.length / 2 - 1);
+    this.bolts.push({ pts: anchors, path, forks, contacts, evo, life, max: life });
   }
 
   addShake(amount: number): void {

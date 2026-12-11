@@ -180,7 +180,7 @@ body.tutorial #timer, body.tutorial #phase { display: none; }
 #hud { position: fixed; inset: 0; pointer-events: none; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); }
 #xpbar { position: absolute; left: var(--safe-left); right: var(--safe-right); top: var(--safe-top); height: 6px; background: rgba(255, 255, 255, 0.07); }
 #xpfill { height: 100%; width: 0; background: linear-gradient(90deg, #3ad6ff, var(--good)); box-shadow: 0 0 12px var(--good); transition: width 0.12s; }
-.hud-left { position: absolute; left: calc(18px + var(--safe-left)); top: calc(20px + var(--safe-top)); display: grid; gap: 6px; width: 250px; }
+.hud-left { position: absolute; left: calc(18px + var(--safe-left)); top: calc(20px + var(--safe-top)); display: grid; gap: 6px; width: min(250px, calc(50vw - 102px - 18px - var(--safe-left))); } /* 가운데 HUD(max-width 180px)와 12px 이상 떨어진다 */
 .lv { font-size: 15px; color: var(--dim); }
 .lv b { color: var(--ink); font-size: 20px; }
 .bar { position: relative; height: 18px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); border: 1px solid var(--line); overflow: hidden; }
@@ -191,7 +191,7 @@ body.tutorial #timer, body.tutorial #phase { display: none; }
 .dash > div { height: 100%; background: #7fe3ff; transform-origin: left; }
 .dash.ready > div { background: #e8fbff; box-shadow: 0 0 10px #7fe3ff; }
 .dash span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 9px; font-weight: 800; color: #06202a; text-shadow: none; }
-.hud-center { position: absolute; left: 50%; top: calc(16px + var(--safe-top)); transform: translateX(-50%); text-align: center; }
+.hud-center { position: absolute; left: 50%; top: calc(16px + var(--safe-top)); transform: translateX(-50%); text-align: center; max-width: 180px; }
 #timer { font-size: 30px; font-weight: 800; letter-spacing: 0.04em; }
 #phase { font-size: 13px; color: var(--dim); }
 #phase.alert { color: var(--danger); font-weight: 800; }
@@ -200,11 +200,11 @@ body.tutorial #timer, body.tutorial #phase { display: none; }
 .hud-right { position: absolute; right: calc(18px + var(--safe-right)); top: calc(20px + var(--safe-top)); text-align: right; display: grid; gap: 2px; font-size: 15px; }
 .hud-right .k { color: var(--dim); font-size: 12px; }
 .hud-right b { font-size: 20px; }
-#boss { position: absolute; left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2); top: calc(84px + var(--safe-top)); transform: translateX(-50%); width: min(520px, 60vw, calc(100vw - 200px - var(--safe-left) - var(--safe-right))); text-align: center; }
+#boss { position: absolute; left: calc(50% + (var(--safe-left) - var(--safe-right)) / 2); top: calc(102px + var(--safe-top)); transform: translateX(-50%); width: min(520px, 60vw, calc(100vw - 252px - var(--safe-left) - var(--safe-right))); text-align: center; }
 .boss-name { font-size: 13px; font-weight: 800; letter-spacing: 0.3em; color: #ff8fe6; margin-bottom: 4px; }
 .bar.boss { height: 12px; }
 .bar.boss > div { background: linear-gradient(90deg, #ff4fd8, #ff9be9); transition: transform 0.1s; }
-#build { position: absolute; left: calc(18px + var(--safe-left)); bottom: calc(18px + var(--safe-bottom)); display: flex; gap: 6px; flex-wrap: wrap; max-width: 60vw; }
+#build { position: absolute; left: calc(18px + var(--safe-left)); bottom: calc(18px + var(--safe-bottom)); display: flex; gap: 6px; flex-wrap: wrap; max-width: min(60vw, calc(100vw - 188px - var(--safe-left) - var(--safe-right))); } /* 오른쪽 아래 일시정지·대시 버튼 자리를 비운다 */
 .chip { display: flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 8px; background: rgba(8, 10, 20, 0.7); border: 1px solid var(--line); font-size: 13px; font-weight: 700; }
 .chip img { width: 24px; height: 24px; object-fit: contain; flex-shrink: 0; }
 .chip small { color: var(--dim); font-size: 11px; }
@@ -291,7 +291,8 @@ body.playing #banner { bottom: calc(var(--play-banner-bottom, 22px) + var(--safe
 }
 #stick { position: fixed; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.05); pointer-events: none; }
 #knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 179, 71, 0.75); box-shadow: 0 0 16px rgba(255, 150, 40, 0.6); transform: translate(-50%, -50%); }
-#dashbtn { position: fixed; right: calc(22px + var(--safe-right)); bottom: calc(30px + var(--safe-bottom)); width: 84px; height: 84px; border-radius: 50%; padding: 0; font-size: 16px; background: rgba(127, 227, 255, 0.16); border: 2px solid rgba(127, 227, 255, 0.6); color: #e8fbff; touch-action: none; }
+#touch { --dash-size: 84px; --dash-bottom: 30px; }
+#dashbtn { position: fixed; right: calc(22px + var(--safe-right)); bottom: calc(var(--dash-bottom) + var(--safe-bottom)); width: var(--dash-size); height: var(--dash-size); border-radius: 50%; padding: 0; font-size: 16px; background: rgba(127, 227, 255, 0.16); border: 2px solid rgba(127, 227, 255, 0.6); color: #e8fbff; touch-action: none; }
 #pausebtn { position: fixed; right: calc(14px + var(--safe-right)); top: calc(120px + var(--safe-top)); width: 40px; height: 40px; padding: 0; border-radius: 10px; background: rgba(8, 10, 20, 0.6); }
 #banner { cursor: pointer; }
 
@@ -306,24 +307,24 @@ body.playing #banner { bottom: calc(var(--play-banner-bottom, 22px) + var(--safe
 }
 
 @media (max-width: 640px) {
-  .hud-left { left: calc(10px + var(--safe-left)); top: calc(14px + var(--safe-top)); width: 112px; gap: 4px; }
+  .hud-left { left: calc(10px + var(--safe-left)); top: calc(14px + var(--safe-top)); width: min(112px, calc(50vw - 68px - var(--safe-left))); gap: 4px; }
   .lv { font-size: 12px; }
   .lv b { font-size: 16px; }
   .bar { height: 15px; }
   .bar.hp span { font-size: 10px; }
   .dash { width: 78px; height: 10px; }
-  .hud-center { top: calc(12px + var(--safe-top)); }
+  .hud-center { top: calc(12px + var(--safe-top)); max-width: 116px; }
   #timer { font-size: 22px; }
-  #phase { font-size: 11px; max-width: 118px; line-height: 1.25; }
-  #run-mode { font-size: 10px; white-space: normal; max-width: 118px; }
+  #phase { font-size: 11px; line-height: 1.25; }
+  #run-mode { font-size: 10px; white-space: normal; }
   .hud-right { right: calc(10px + var(--safe-right)); top: calc(14px + var(--safe-top)); font-size: 12px; }
   .hud-right b { font-size: 15px; }
-  #boss { top: calc(88px + var(--safe-top)); width: calc(100vw - 128px - var(--safe-left) - var(--safe-right)); } /* 오른쪽 콤보·일시정지 버튼을 비켜 간다 */
+  #boss { top: calc(94px + var(--safe-top)); width: calc(100vw - 128px - var(--safe-left) - var(--safe-right)); } /* 오른쪽 콤보·일시정지 버튼을 비켜 간다 */
   #build { left: calc(10px + var(--safe-left)); bottom: calc(10px + var(--safe-bottom)); max-width: calc(100vw - 20px - var(--safe-left) - var(--safe-right)); gap: 4px; }
   #build .chip { font-size: 11px; padding: 2px 6px; }
   #build .chip span { display: none; } /* 좁은 화면에서는 아이콘과 레벨만 */
   #banner { left: calc(4vw + var(--safe-left)); right: calc(4vw + var(--safe-right)); transform: none; width: fit-content; margin: 0 auto; font-size: 12px; padding: 7px 14px; }
-  body.touch #build { bottom: auto; top: calc(132px + var(--safe-top)); }
+  body.touch #build { bottom: auto; top: calc(140px + var(--safe-top)); }
   #toast { font-size: 20px; letter-spacing: 0.06em; }
   #result-score { font-size: 42px; }
   #pausebtn, #replay-exit { top: calc(92px + var(--safe-top)); }
@@ -331,11 +332,23 @@ body.playing #banner { bottom: calc(var(--play-banner-bottom, 22px) + var(--safe
   #hud:has(+ #replay-exit:not(.hidden)) #boss { width: calc(100vw - 184px - var(--safe-left) - var(--safe-right)); }
 }
 
-/* 낮은 화면에서는 일시정지 버튼을 오른쪽 위(콤보 아래)가 아니라 대시 버튼 바로 왼쪽, 같은 아래쪽 줄에 둔다.
-   두 버튼이 같은 bottom 기준선을 쓰므로 높이나 인셋과 상관없이 세로로 겹치지 않고, 위쪽 HUD와도 멀어진다. */
+/* 가로 화면의 터치 레이아웃: 일시정지 버튼은 늘 대시 버튼 바로 왼쪽, 같은 가운데 높이에 둔다.
+   두 버튼이 같은 bottom 기준선과 같은 크기 변수(--dash-size)를 쓰므로 높이·인셋이 어떻든 겹치지 않고,
+   위쪽 HUD(콤보·보스 체력바)와도 세로로 맞물리지 않는다. 낮은 화면에서는 아래의 max-height 규칙이 함께 줄인다. */
+@media (orientation: landscape) {
+  #pausebtn { top: auto; right: calc(22px + var(--dash-size) + 12px + var(--safe-right)); bottom: calc(var(--dash-bottom) + (var(--dash-size) - 40px) / 2 + var(--safe-bottom)); }
+}
+/* 좁은 가로 화면의 터치 레이아웃에서는 위쪽 빌드 칩 줄도 버튼 칸 왼쪽에서 줄을 바꾼다. */
+@media (orientation: landscape) and (max-width: 640px) {
+  body.touch #build { max-width: calc(100vw - 188px - var(--safe-left) - var(--safe-right)); }
+}
 @media (max-height: 340px) {
-  #dashbtn { width: 64px; height: 64px; bottom: calc(18px + var(--safe-bottom)); font-size: 14px; }
-  #pausebtn { top: auto; bottom: calc(30px + var(--safe-bottom)); right: calc(98px + var(--safe-right)); }
+  #touch { --dash-size: 64px; --dash-bottom: 18px; }
+  #dashbtn { font-size: 14px; }
+  /* 아래쪽 버튼 줄이 위쪽 HUD까지 올라오는 높이: 콤보 칸을 낮추고, 보스 체력바는 일시정지 버튼 왼쪽에서 끝낸다. */
+  .hud-right { top: calc(12px + var(--safe-top)); font-size: 12px; }
+  .hud-right b { font-size: 15px; }
+  #boss { width: min(520px, 60vw, calc(100vw - 292px - var(--safe-left) - var(--safe-right))); }
 }
 /* 카드 3장이 가로로 들어가지 않으면 가로로 긴 카드로 바꿔 세로로 쌓는다 */
 @media (max-width: 760px), (max-height: 520px) {

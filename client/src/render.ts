@@ -253,7 +253,7 @@ export class Renderer {
     this.zoom = w >= h ? Math.max(w / 1200, h / 700) : Math.max(w / 700, h / 1200);
   }
 
-  /** 연쇄 번개: 번짐 → 줄기 → 심 순서로 긋고, 시작점과 맞은 대상에 표시를 남긴다. */
+  /** 연쇄 번개: 번짐 → 줄기 → 심 순서로 긋고, 시작점과 접점(`contacts`)에 표시를 남긴다. */
   private drawBolts(fx: Fx): void {
     if (!fx.bolts.length) return;
     const ctx = this.ctx;
@@ -264,7 +264,7 @@ export class Renderer {
       const b = fx.bolts[j];
       const style = b.evo ? BOLT_STYLE.evo : BOLT_STYLE.base;
       const alpha = boltAlpha(b);
-      const { path, forks, pts } = b;
+      const { path, forks, pts, contacts } = b;
       const w = style.width;
       const n = style.node;
 
@@ -296,13 +296,13 @@ export class Renderer {
       const size = n * 8;
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.7 * alpha;
-      for (let i = 2; i < pts.length; i += 2) ctx.drawImage(glow, pts[i] - size / 2, pts[i + 1] - size / 2, size, size);
+      for (const i of contacts) ctx.drawImage(glow, pts[i] - size / 2, pts[i + 1] - size / 2, size, size);
       ctx.globalCompositeOperation = 'source-over';
 
-      // 대상마다 한 번 퍼지는 고리, 시작점은 큰 빈 고리로 구분한다
+      // 접점마다 한 번 퍼지는 고리, 시작점은 큰 빈 고리로 구분한다
       const ring = n * (1.2 + (1 - b.life / b.max));
       ctx.beginPath();
-      for (let i = 2; i < pts.length; i += 2) {
+      for (const i of contacts) {
         ctx.moveTo(pts[i] + ring, pts[i + 1]);
         ctx.arc(pts[i], pts[i + 1], ring, 0, Math.PI * 2);
       }
@@ -315,7 +315,7 @@ export class Renderer {
 
       // 접점: 기본은 원, 진화는 네 갈래 별
       ctx.beginPath();
-      for (let i = 2; i < pts.length; i += 2) {
+      for (const i of contacts) {
         const x = pts[i];
         const y = pts[i + 1];
         if (b.evo) {

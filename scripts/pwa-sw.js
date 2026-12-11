@@ -2,6 +2,8 @@
 // 전략: 실행에 필요한 빌드 산출물을 버전별 캐시에 미리 받아 두고(precache) 그 캐시에서 응답한다.
 // - 새 버전은 자기 캐시를 따로 채우고 대기한다. 메뉴의 업데이트 버튼(client/src/pwa.ts)을 누르거나
 //   열려 있는 탭이 모두 닫혀야 활성화된다.
+// - 예외 한 번: 업데이트 버튼이 없던 이전 방식의 SW를 대신할 때는 기다리지 않는다. 그 페이지에는 적용을
+//   요청할 방법이 없다. 열려 있는 화면은 새로고침하지 않고, 다음 페이지 이동부터 새 버전을 준다.
 // - 활성화 뒤에도 이전 빌드로 열려 있는 탭이 있을 수 있으므로 이전 캐시는 바로 지우지 않는다.
 //   창이 하나만 남았다고 확인되면 그때 지운다(CLEANUP).
 // - /api/ 는 가로채지 않는다(랭킹은 항상 네트워크, 실패 시 앱의 기존 오프라인 처리).
@@ -15,10 +17,21 @@ const API_PREFIX = new URL('api/', SCOPE).href;
 const ASSET_PREFIX = new URL('assets/', SCOPE).href; // 파일 이름에 내용 해시가 붙는 빌드 산출물
 const ENTRY = new URL('index.html', SCOPE).href;
 const ROOT = new URL('./', SCOPE).href;
+const ACTIVATED = new URL('__activated__', SCOPE).href; // 이 방식의 SW가 활성화된 적이 있다는 캐시 속 표식
+
+// 이전 방식에서 처음 넘어오는지: 캐시는 있는데 어느 것에도 표식이 없다.
+async function replacesLegacy() {
+  const keys = (await caches.keys()).filter((k) => k.startsWith(CACHE_PREFIX));
+  for (const key of keys) {
+    if (await (await caches.open(key)).match(ACTIVATED)) return false;
+  }
+  return keys.length > 0;
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
+      const legacy = await replacesLegacy(); // 새 캐시를 만들기 전에 본다
       const cache = await caches.open(CACHE);
       try {
         await Promise.all(
@@ -36,12 +49,19 @@ self.addEventListener('install', (event) => {
         await caches.delete(CACHE);
         throw err;
       }
+      if (legacy) await self.skipWaiting();
     })(),
   );
 });
 
+// 이전 캐시는 여기서 지우지 않는다. 이전 빌드로 판을 진행 중인 탭이 아직 쓴다(cleanup 참고).
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    (async () => {
+      await (await caches.open(CACHE)).put(ACTIVATED, new Response(''));
+      await self.clients.claim();
+    })(),
+  );
 });
 
 self.addEventListener('message', (event) => {

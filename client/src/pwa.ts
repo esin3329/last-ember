@@ -15,8 +15,11 @@ export interface UpdateView {
 
 export class Updater {
   private registration: ServiceWorkerRegistration | null = null;
-  /** 이 페이지보다 먼저 있던 서비스 워커가 있는지. 없으면 첫 controllerchange는 설치일 뿐 업데이트가 아니다. */
-  private hadWorker: boolean;
+  /**
+   * 페이지를 열 때 컨트롤러가 있었는지. 없었다면 첫 controllerchange는 claim일 뿐 업데이트가 아니다.
+   * 등록 시점의 registration.active로는 알 수 없다: 첫 설치의 워커가 claim보다 먼저 active가 될 수 있다.
+   */
+  private hadController: boolean;
   /** 다른 서비스 워커로 넘어갔는데 이 화면은 아직 이전 빌드 */
   private stale = false;
   private requested: ServiceWorker | null = null;
@@ -24,12 +27,11 @@ export class Updater {
 
   constructor(view: UpdateView, controlled: boolean) {
     this.view = view;
-    this.hadWorker = controlled;
+    this.hadController = controlled;
   }
 
   track(registration: ServiceWorkerRegistration): void {
     this.registration = registration;
-    this.hadWorker ||= registration.active != null;
     this.watch(registration.installing);
     this.watch(registration.waiting);
     registration.addEventListener('updatefound', () => this.watch(registration.installing));
@@ -37,8 +39,9 @@ export class Updater {
   }
 
   controllerChanged(): void {
-    if (!this.hadWorker) {
-      this.hadWorker = true;
+    // 컨트롤러 없이 열린 페이지(강력 새로고침 등)라도 버튼을 눌렀다면 그 결과이므로 새로고침한다.
+    if (!this.hadController && !this.requested) {
+      this.hadController = true;
       return;
     }
     this.stale = true;

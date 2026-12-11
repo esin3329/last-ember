@@ -90,6 +90,28 @@ test('업데이트: 첫 설치(claim 포함)에는 버튼도 새로고침도 없
   assert.equal(view.reloads, 0);
 });
 
+test('업데이트: 첫 워커가 등록 확인보다 먼저 활성화되고 claim이 늦게 와도 업데이트가 아니다', () => {
+  const { updater, reg, view, track } = setup({ controlled: false });
+  reg.active = new FakeWorker();
+  track();
+  updater.controllerChanged();
+  assert.equal(view.state, 'hidden');
+  assert.equal(view.reloads, 0);
+  updater.controllerChanged(); // 그 뒤의 교체는 업데이트다
+  assert.equal(view.state, 'ready');
+});
+
+test('업데이트: 컨트롤러 없이 열린 페이지에서 버튼을 누르면 적용 후 새로고침한다', () => {
+  const { updater, reg, view, track } = setup({ controlled: false });
+  reg.active = new FakeWorker();
+  reg.waiting = new FakeWorker();
+  track();
+  assert.equal(view.state, 'ready');
+  updater.apply();
+  updater.controllerChanged();
+  assert.equal(view.reloads, 1);
+});
+
 test('업데이트: 다른 탭이 적용하면 새로고침하지 않고 버튼만 띄운다', () => {
   const { updater, view, track } = setup();
   track();
@@ -194,6 +216,44 @@ test('서비스 워커: SKIP_WAITING 메시지를 받아야 대기를 건너뛰�
   await sw.dispatch('activate');
   assert.equal(sw.calls.claim, 1);
   assert.deepEqual([...sw.store.keys()], ['last-ember-v1', 'last-ember-v2']);
+});
+
+test('서비스 워커: 이전 방식의 캐시만 있으면 한 번은 대기 없이 적용하고 그 캐시는 남긴다', async () => {
+  const sw = loadWorker('v2', [SCOPE], { precache: [], response: new Response() });
+  (await sw.caches.open('last-ember-v1')).entries.set(SCOPE + 'assets/index-v1.js', 'old');
+  await sw.dispatch('install');
+  assert.equal(sw.calls.skipWaiting, 1);
+  await sw.dispatch('activate');
+  assert.deepEqual([...sw.store.keys()], ['last-ember-v1', 'last-ember-v2']);
+  assert.equal(await sw.get('assets/index-v1.js'), 'old'); // 판을 진행 중인 이전 탭
+});
+
+test('서비스 워커: 첫 설치와 새 방식끼리의 업데이트는 대기한다', async () => {
+  const first = loadWorker('v1', [], { precache: [], response: new Response() });
+  await first.dispatch('install');
+  assert.equal(first.calls.skipWaiting, 0);
+
+  const next = loadWorker('v2', [], { precache: [], response: new Response() });
+  await next.caches.open('last-ember-v0'); // 아직 지우지 않은 이전 방식의 캐시
+  (await next.caches.open('last-ember-v1')).entries.set(SCOPE + '__activated__', 'marker');
+  await next.dispatch('install');
+  assert.equal(next.calls.skipWaiting, 0);
+});
+
+test('서비스 워커: 활성화에 이르지 못한 새 캐시가 남아 있어도 이전 방식 전환으로 본다', async () => {
+  const sw = loadWorker('v3', [], { precache: [], response: new Response() });
+  await sw.caches.open('last-ember-v1');
+  await sw.caches.open('last-ember-v2'); // 설치 도중 브라우저가 꺼진 경우
+  await sw.dispatch('install');
+  assert.equal(sw.calls.skipWaiting, 1);
+});
+
+test('서비스 워커: 설치에 실패하면 이전 SW를 밀어내지 않는다', async () => {
+  const sw = loadWorker('v2', [], { precache: ['index.html'], response: new Response('', { status: 500 }) });
+  await sw.caches.open('last-ember-v1');
+  await assert.rejects(sw.dispatch('install'));
+  assert.equal(sw.calls.skipWaiting, 0);
+  assert.deepEqual([...sw.store.keys()], ['last-ember-v1']);
 });
 
 test('서비스 워커: 창이 하나면 이전 캐시만 지우고, 설치 중인 새 버전과 남의 캐시는 남긴다', async () => {

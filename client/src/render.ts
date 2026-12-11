@@ -296,13 +296,17 @@ export class Renderer {
       const size = n * 8;
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.7 * alpha;
-      for (const i of contacts) ctx.drawImage(glow, pts[i] - size / 2, pts[i + 1] - size / 2, size, size);
+      for (let c = 0; c < contacts.length; c++) {
+        const i = contacts[c];
+        ctx.drawImage(glow, pts[i] - size / 2, pts[i + 1] - size / 2, size, size);
+      }
       ctx.globalCompositeOperation = 'source-over';
 
       // 접점마다 한 번 퍼지는 고리, 시작점은 큰 빈 고리로 구분한다
       const ring = n * (1.2 + (1 - b.life / b.max));
       ctx.beginPath();
-      for (const i of contacts) {
+      for (let c = 0; c < contacts.length; c++) {
+        const i = contacts[c];
         ctx.moveTo(pts[i] + ring, pts[i + 1]);
         ctx.arc(pts[i], pts[i + 1], ring, 0, Math.PI * 2);
       }
@@ -315,7 +319,8 @@ export class Renderer {
 
       // 접점: 기본은 원, 진화는 네 갈래 별
       ctx.beginPath();
-      for (const i of contacts) {
+      for (let c = 0; c < contacts.length; c++) {
+        const i = contacts[c];
         const x = pts[i];
         const y = pts[i + 1];
         if (b.evo) {

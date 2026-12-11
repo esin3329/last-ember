@@ -17,21 +17,30 @@ const API_PREFIX = new URL('api/', SCOPE).href;
 const ASSET_PREFIX = new URL('assets/', SCOPE).href; // 파일 이름에 내용 해시가 붙는 빌드 산출물
 const ENTRY = new URL('index.html', SCOPE).href;
 const ROOT = new URL('./', SCOPE).href;
-const ACTIVATED = new URL('__activated__', SCOPE).href; // 이 방식의 SW가 활성화된 적이 있다는 캐시 속 표식
+const VERSION_TIMEOUT_MS = 3000;
 
-// 이전 방식에서 처음 넘어오는지: 캐시는 있는데 어느 것에도 표식이 없다.
-async function replacesLegacy() {
-  const keys = (await caches.keys()).filter((k) => k.startsWith(CACHE_PREFIX));
-  for (const key of keys) {
-    if (await (await caches.open(key)).match(ACTIVATED)) return false;
-  }
-  return keys.length > 0;
+// 이전 방식에서 처음 넘어오는지: 지금 활성인 SW가 버전 질문에 답하지 않는다(이전 방식에는 message 처리가 없다).
+// 캐시는 비워지거나 일부만 남을 수 있어 판단 근거로 쓰지 않는다. 활성 SW가 없으면 첫 설치라 기다릴 일이 없다.
+// 새 방식의 SW가 제때 답하지 못해 잘못 판단해도 새로고침은 일어나지 않고, 열린 화면에는 버튼이 뜬다.
+function replacesLegacy() {
+  const active = self.registration.active;
+  if (!active) return false;
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    const done = (legacy) => {
+      clearTimeout(timer);
+      port1.close();
+      resolve(legacy);
+    };
+    const timer = setTimeout(() => done(true), VERSION_TIMEOUT_MS);
+    port1.onmessage = () => done(false);
+    active.postMessage({ type: 'GET_VERSION' }, [port2]);
+  });
 }
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
-      const legacy = await replacesLegacy(); // 새 캐시를 만들기 전에 본다
       const cache = await caches.open(CACHE);
       try {
         await Promise.all(
@@ -49,24 +58,20 @@ self.addEventListener('install', (event) => {
         await caches.delete(CACHE);
         throw err;
       }
-      if (legacy) await self.skipWaiting();
+      if (await replacesLegacy()) await self.skipWaiting();
     })(),
   );
 });
 
 // 이전 캐시는 여기서 지우지 않는다. 이전 빌드로 판을 진행 중인 탭이 아직 쓴다(cleanup 참고).
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    (async () => {
-      await (await caches.open(CACHE)).put(ACTIVATED, new Response(''));
-      await self.clients.claim();
-    })(),
-  );
+  event.waitUntil(self.clients.claim());
 });
 
 self.addEventListener('message', (event) => {
   const type = event.data?.type;
-  if (type === 'SKIP_WAITING') self.skipWaiting();
+  if (type === 'GET_VERSION') event.ports[0]?.postMessage(VERSION);
+  else if (type === 'SKIP_WAITING') self.skipWaiting();
   else if (type === 'CLEANUP') event.waitUntil(cleanup());
 });
 

@@ -15,19 +15,16 @@ export interface UpdateView {
 
 export class Updater {
   private registration: ServiceWorkerRegistration | null = null;
-  /**
-   * 페이지를 열 때 컨트롤러가 있었는지. 없었다면 첫 controllerchange는 claim일 뿐 업데이트가 아니다.
-   * 등록 시점의 registration.active로는 알 수 없다: 첫 설치의 워커가 claim보다 먼저 active가 될 수 있다.
-   */
-  private hadController: boolean;
-  /** 다른 서비스 워커로 넘어갔는데 이 화면은 아직 이전 빌드 */
+  /** 이 화면과 다른 빌드의 서비스 워커가 제어 중 */
   private stale = false;
   private requested: ServiceWorker | null = null;
   private readonly view: UpdateView;
+  private readonly build: string | null;
 
-  constructor(view: UpdateView, controlled: boolean) {
+  /** build는 이 화면의 빌드 id(index.html의 meta) */
+  constructor(view: UpdateView, build: string | null) {
     this.view = view;
-    this.hadController = controlled;
+    this.build = build;
   }
 
   track(registration: ServiceWorkerRegistration): void {
@@ -39,12 +36,6 @@ export class Updater {
   }
 
   controllerChanged(): void {
-    // 컨트롤러 없이 열린 페이지(강력 새로고침 등)라도 버튼을 눌렀다면 그 결과이므로 새로고침한다.
-    if (!this.hadController && !this.requested) {
-      this.hadController = true;
-      return;
-    }
-    this.stale = true;
     // 버튼을 누른 뒤 판을 시작했다면 새로고침하지 않고 다음 메뉴에서 다시 누르게 한다.
     if (this.requested && this.view.canReload()) {
       this.view.reload();
@@ -54,10 +45,19 @@ export class Updater {
     this.refresh();
   }
 
+  /**
+   * 제어 중인 서비스 워커가 답한 빌드 id. 컨트롤러 유무나 바뀐 순서로는 첫 설치의 claim과
+   * 다른 탭이 적용한 업데이트를 구별할 수 없어 빌드를 직접 비교한다.
+   */
+  controllerBuild(id: string): void {
+    this.stale = this.build != null && id !== this.build;
+    this.refresh();
+  }
+
   apply(): void {
     if (!this.view.canReload()) return;
     const waiting = this.registration?.waiting;
-    if (this.stale || !waiting) {
+    if (!waiting) {
       this.view.reload();
       return;
     }
@@ -118,10 +118,25 @@ export function registerServiceWorker(): void {
         button.textContent = state === 'applying' ? '업데이트 중…' : '새 버전이 있습니다 · 업데이트';
       },
     },
-    sw.controller != null,
+    document.querySelector<HTMLMetaElement>('meta[name="ember-build"]')?.content ?? null,
   );
+  // 이전 방식의 SW는 답하지 않는다. 그때는 아무것도 바꾸지 않는다.
+  const askBuild = (): void => {
+    const worker = sw.controller;
+    if (!worker) return;
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = (event) => {
+      if (worker === sw.controller) updater.controllerBuild(event.data);
+      port1.close();
+    };
+    worker.postMessage({ type: 'GET_VERSION' }, [port2]);
+  };
   button.addEventListener('click', () => updater.apply());
-  sw.addEventListener('controllerchange', () => updater.controllerChanged());
+  sw.addEventListener('controllerchange', () => {
+    updater.controllerChanged();
+    askBuild();
+  });
+  askBuild();
 
   window.addEventListener('load', () => {
     sw.register(new URL('sw.js', document.baseURI)).then(

@@ -8,7 +8,7 @@ const SLACK_MS = 4;
 export class FramePacer {
   private lastFrame: number | null = null; // 직전 rAF 콜백
   private lastDrawn: number | null = null; // 직전에 처리한 프레임
-  private deadline = 0; // idle일 때 다음에 그릴 시각
+  private deadline: number | null = null; // idle일 때 다음에 그릴 시각
   private forced = false;
 
   /**
@@ -19,11 +19,16 @@ export class FramePacer {
     const sinceFrame = this.lastFrame === null ? 0 : Math.max(0, now - this.lastFrame);
     this.lastFrame = now;
     let elapsed = sinceFrame;
-    if (idle) {
-      const early = now < this.deadline - SLACK_MS;
+    if (!idle) {
+      this.deadline = null;
+    } else {
+      const early = this.deadline !== null && now < this.deadline - SLACK_MS;
       if (early && !this.forced) return null;
       // 평소에는 마감을 간격만큼 밀어 평균 30fps를 지키고, 많이 밀렸으면 몰아 그리지 않고 새로 잡는다.
-      this.deadline = early || now - this.deadline >= IDLE_FRAME_MS ? now + IDLE_FRAME_MS : this.deadline + IDLE_FRAME_MS;
+      this.deadline =
+        this.deadline === null || early || now - this.deadline >= IDLE_FRAME_MS
+          ? now + IDLE_FRAME_MS
+          : this.deadline + IDLE_FRAME_MS;
       elapsed = this.lastDrawn === null ? 0 : Math.max(0, now - this.lastDrawn);
     }
     this.forced = false;
@@ -40,6 +45,7 @@ export class FramePacer {
   reset(): void {
     this.lastFrame = null;
     this.lastDrawn = null;
-    this.deadline = 0;
+    this.deadline = null;
+    this.forced = false;
   }
 }

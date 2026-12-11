@@ -133,6 +133,7 @@ function interactive(): boolean {
 function enterMenu(): void {
   setMode('menu');
   resetWorld(createSim(randomSeed()));
+  pacer.redraw();
   ui.showMenu(true);
   ui.showHud(false);
   ui.setBanner(null);
@@ -708,8 +709,14 @@ ui.dom.banner.addEventListener('click', () => {
 const pacer = new FramePacer();
 let rafId = 0;
 
-function startLoop(): void {
+function stopLoop(): void {
   cancelAnimationFrame(rafId);
+  rafId = 0;
+}
+
+function startLoop(): void {
+  stopLoop();
+  if (document.hidden) return;
   pacer.reset();
   rafId = requestAnimationFrame(loop);
 }
@@ -721,12 +728,17 @@ document.addEventListener('visibilitychange', () => {
     return;
   }
   if (interactive() && !paused && !finished) togglePause();
-  cancelAnimationFrame(rafId);
+  sfx.setMusic(false);
+  stopLoop();
 });
 // 크기가 바뀌면 캔버스가 지워지므로 30fps 간격을 기다리지 않고 다시 그린다.
 window.addEventListener('resize', () => pacer.redraw());
 
 function loop(now: number): void {
+  if (document.hidden) {
+    rafId = 0;
+    return;
+  }
   rafId = requestAnimationFrame(loop);
   // 판이 멈춰 있는 화면(메뉴의 배경 데모, 일시정지, 결과)은 30fps. 플레이·튜토리얼·리플레이는 전속.
   const idle = mode === 'menu' || paused || finished;

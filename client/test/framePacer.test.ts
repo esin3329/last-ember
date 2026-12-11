@@ -57,3 +57,28 @@ test('redraw draws on the next frame once', () => {
   assert.equal(pacer.next(1008, true), 8);
   assert.equal(pacer.next(1016, true), null);
 });
+
+test('early startup timestamp still paces idle frames at 30fps', () => {
+  const pacer = new FramePacer();
+  assert.equal(pacer.next(20, true), 0);
+  assert.equal(pacer.next(20 + 1000 / 60, true), null);
+  const third = pacer.next(20 + 2000 / 60, true);
+  assert.ok(third !== null && Math.abs(third - 2000 / 60) < 1e-6);
+});
+
+test('rapid idle -> full -> idle transition draws immediately without stale deadline', () => {
+  const pacer = new FramePacer();
+  assert.equal(pacer.next(1000, true), 0);
+  assert.equal(pacer.next(1008, false), 8);
+  assert.equal(pacer.next(1016, true), 8);
+  assert.equal(pacer.next(1032, true), null);
+});
+
+test('reset clears pending redraw flag and deadline', () => {
+  const pacer = new FramePacer();
+  assert.equal(pacer.next(1000, true), 0);
+  pacer.redraw();
+  pacer.reset();
+  assert.equal(pacer.next(1008, true), 0);
+  assert.equal(pacer.next(1016, true), null);
+});

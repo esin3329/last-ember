@@ -6,16 +6,16 @@ import { ARENA } from '../../shared/defs.ts';
 
 const runtime = new URL('../assets/environment/runtime/', import.meta.url);
 
-test('arena floor is an opaque 512px PNG tile', () => {
-  const png = readFileSync(new URL('arena-floor.png', runtime));
-  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-  assert.equal(png.toString('ascii', 12, 16), 'IHDR');
-  assert.equal(png.readUInt32BE(16), 512);
-  assert.equal(png.readUInt32BE(20), 512);
-  assert.ok([0, 2, 3].includes(png[25]), 'no alpha channel');
-  for (let offset = 8; offset < png.length; offset += 12 + png.readUInt32BE(offset)) {
-    assert.notEqual(png.toString('ascii', offset + 4, offset + 8), 'tRNS');
-  }
+test('arena floor is an opaque 512px WebP tile within the download budget', () => {
+  const webp = readFileSync(new URL('arena-floor.webp', runtime));
+  assert.ok(webp.length <= 40_000);
+  assert.equal(webp.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(webp.toString('ascii', 8, 12), 'WEBP');
+  // 단순 손실 형식(VP8)은 알파 채널을 담을 수 없다. 크기는 프레임 헤더의 14비트 값.
+  assert.equal(webp.toString('ascii', 12, 16), 'VP8 ');
+  assert.equal(webp.subarray(23, 26).toString('hex'), '9d012a');
+  assert.equal(webp.readUInt16LE(26) & 0x3fff, 512);
+  assert.equal(webp.readUInt16LE(28) & 0x3fff, 512);
 });
 
 test('menu key art is a wide 16:9 JPEG within the download budget', () => {

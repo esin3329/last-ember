@@ -32,7 +32,7 @@
       "generator": "Nano Banana (image-generator)",
       "prompt": "1:1 square (1024x1024) seamless orthographic top-down game floor texture for LAST EMBER matching last-ember-cover.png. Interlocking irregular dark obsidian and volcanic basalt slabs mixed with recessed angular ancient alloy channels and crisp carved bevels. Midnight-indigo and dark charcoal stone (#090d1a to #172038), deep seams (#05070f), cool slate facet lips (#202f52), and very sparse subtle dormant ember heat micro-cracks (#4a1f14 to #783018). Flat uniform overhead illumination, seamless wrap-around tileable on all 4 edges, no vignette, no center motif, no perspective, no grid lines, no text or watermarks.",
       "transparent_background": false,
-      "processing": "Luminance scaled 0.82x and periodic boundary residual smoothed (edgeLR/edgeTB 0.00). Runtime: periodic bicubic downscale to 512x512, quantized to 256-color opaque indexed PNG (PSNR 51.00 dB)."
+      "processing": "Luminance scaled 0.82x and periodic boundary residual smoothed (edgeLR/edgeTB 0.00). Runtime: periodic bicubic downscale to 512x512, quantized to 256-color opaque indexed PNG (PSNR 51.00 dB), then encoded as opaque lossy WebP (quality 90, sharp YUV; PSNR 41.1 dB vs that PNG, 32,698 bytes)."
     },
     {
       "key": "menu-bg",

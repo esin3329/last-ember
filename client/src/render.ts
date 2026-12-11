@@ -6,7 +6,7 @@
 // 화면 밖 개체는 그리지 않는다.
 
 import { ARENA, BOMBER, BOSS_CHARGE, DT, Kind, PLAYER_R, Up } from '../../shared/defs.ts';
-import { type SimState, orbitBlades, orbitRadius } from '../../shared/sim.ts';
+import { MAX_ENEMIES, type SimState, orbitBlades, orbitRadius } from '../../shared/sim.ts';
 import { MOTE_COUNT, computeMote, createMote } from './arenaBackdrop.ts';
 import bossUrl from '../assets/sprites/runtime/abyssal-core.png';
 import bomberUrl from '../assets/sprites/runtime/bomber.png';
@@ -15,7 +15,7 @@ import chaserUrl from '../assets/sprites/runtime/chaser.png';
 import runnerUrl from '../assets/sprites/runtime/runner.png';
 import tankUrl from '../assets/sprites/runtime/tank.png';
 import shooterUrl from '../assets/sprites/runtime/shooter.png';
-import floorUrl from '../assets/environment/runtime/arena-floor.png';
+import floorUrl from '../assets/environment/runtime/arena-floor.webp';
 import { type Fx, boltAlpha } from './fx.ts';
 
 const KIND_COLOR = ['#ff5d73', '#ffa24d', '#b388ff', '#4de2c5', '#ff4fd8', '#ffe14d'];
@@ -25,6 +25,12 @@ const BOLT_STYLE = {
   base: { halo: '#1fb8ff', mid: '#5fe0ff', core: '#eafcff', width: 1, node: 5 },
   evo: { halo: '#ff9d1f', mid: '#ffd23f', core: '#fffbe0', width: 1.45, node: 7 },
 };
+// 프레임마다 문자열·배열을 새로 만들지 않도록 미리 만들어 둔다
+const KIND_FILL = KIND_COLOR.map((c) => c + '3a');
+const STUN_DASH = [3, 4];
+const NO_DASH: number[] = [];
+const FONTS: string[] = [];
+const fontFor = (size: number): string => (FONTS[size] ??= `700 ${size}px system-ui, sans-serif`);
 const PLAYER_SPRITE_SIZE = PLAYER_R * 4.7;
 const PLAYER_SPRITE_PIVOT = 0.605;
 export const kindColor = (k: number): string => KIND_COLOR[k];
@@ -99,6 +105,27 @@ function loadSprite(url: string) {
   image.src = url;
   return { image, flash };
 }
+
+/** 화면 중앙에서 가장자리로 번지는 비네트를 기기 해상도 캔버스에 한 번 그려 둔다. stops는 [위치, 색] 목록. */
+function bakeVignette(
+  canvas: HTMLCanvasElement, target: HTMLCanvasElement,
+  w: number, h: number, dpr: number, stops: ReadonlyArray<readonly [number, string]>,
+): void {
+  target.width = canvas.width; // 크기를 정하면 내용과 상태가 초기화된다
+  target.height = canvas.height;
+  const g = target.getContext('2d')!;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const grad = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.75);
+  for (const [at, color] of stops) grad.addColorStop(at, color);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, w, h);
+}
+
+// 투명 → 색(알파 A)의 그라디언트는 위치 t에서 배경 × (1 − A·t) + 색 × A·t² 이 된다(캔버스는 알파를 곱하지 않고 보간).
+// 어두운 층(알파 t)과 빨강·파랑 층(알파 t², 가산 합성)을 한 번씩 구워 두면, 피격·저체력의 색과 세기는 globalAlpha만으로 정확히 재현된다.
+const DARK_STOPS = [[0, 'rgba(0,0,0,0)'], [1, '#000']] as const;
+const RED_STOPS = Array.from({ length: 17 }, (_, i) => [i / 16, `rgba(255,0,0,${(i / 16) ** 2})`] as const);
+const BLUE_STOPS = Array.from({ length: 17 }, (_, i) => [i / 16, `rgba(0,0,255,${(i / 16) ** 2})`] as const);
 
 function drawSprite(
   ctx: CanvasRenderingContext2D, image: CanvasImageSource,
@@ -175,7 +202,19 @@ export class Renderer {
     { ...loadSprite(bossUrl), scale: 2.2, pivot: 0.4 },
     { ...loadSprite(bomberUrl), scale: 2.5, pivot: 0.5 },
   ];
-  private floorPattern: CanvasPattern | null = null;
+  private floor: HTMLImageElement | null = null; // 디코드를 마친 바닥 타일
+  // 화면 크기·DPR이 바뀔 때만 다시 굽는 비네트 층. 빨강·파랑 층은 처음 필요할 때 굽는다.
+  private vignette = document.createElement('canvas');
+  private vignetteRed = document.createElement('canvas');
+  private vignetteBlue = document.createElement('canvas');
+  private vignetteStale = true;
+  private vignetteRedStale = true;
+  private vignetteBlueStale = true;
+  // 이번 프레임에 화면 안에 있는 적: 배열 번호, 보간 좌표, 종류×2+피격 여부
+  private seen = new Int32Array(MAX_ENEMIES);
+  private seenX = new Float64Array(MAX_ENEMIES);
+  private seenY = new Float64Array(MAX_ENEMIES);
+  private seenKey = new Uint8Array(MAX_ENEMIES);
   private abyssGrad: CanvasGradient | null = null;
   private abyssH = 0;
   private mote = createMote();
@@ -186,23 +225,32 @@ export class Renderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     const floor = new Image();
-    floor.addEventListener('load', () => {
-      this.floorPattern = this.ctx.createPattern(floor, 'repeat');
-    }, { once: true });
     floor.src = floorUrl;
+    floor.decode().then(() => { this.floor = floor; }, () => {}); // 실패하면 단색 바닥
+    // GPU가 컨텍스트를 잃으면 캐시 캔버스가 비므로 다시 굽는다
+    this.vignette.addEventListener('contextrestored', () => { this.vignetteStale = true; });
+    this.vignetteRed.addEventListener('contextrestored', () => { this.vignetteRedStale = true; });
+    this.vignetteBlue.addEventListener('contextrestored', () => { this.vignetteBlueStale = true; });
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
 
   resize(): void {
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.w = window.innerWidth;
-    this.h = window.innerHeight;
-    this.canvas.width = Math.round(this.w * this.dpr);
-    this.canvas.height = Math.round(this.h * this.dpr);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const cw = Math.round(w * dpr);
+    const ch = Math.round(h * dpr);
+    if (w === this.w && h === this.h && dpr === this.dpr && this.canvas.width === cw && this.canvas.height === ch) return;
+    this.dpr = dpr;
+    this.w = w;
+    this.h = h;
+    this.canvas.width = cw;
+    this.canvas.height = ch;
+    this.vignetteStale = this.vignetteRedStale = this.vignetteBlueStale = true;
     // 화면 비율이 달라도 보이는 월드 범위가 1200x700(세로 화면은 700x1200)을 넘지 않게 한다.
     // 대각선 절반이 스폰 링 반지름(720)보다 짧아서 적이 화면 안에서 생겨나 보이지 않는다.
-    this.zoom = this.w >= this.h ? Math.max(this.w / 1200, this.h / 700) : Math.max(this.w / 700, this.h / 1200);
+    this.zoom = w >= h ? Math.max(w / 1200, h / 700) : Math.max(w / 700, h / 1200);
   }
 
   /** 연쇄 번개: 번짐 → 줄기 → 심 순서로 긋고, 시작점과 맞은 대상에 표시를 남긴다. */
@@ -212,7 +260,8 @@ export class Renderer {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    for (const b of fx.bolts) {
+    for (let j = 0; j < fx.bolts.length; j++) {
+      const b = fx.bolts[j];
       const style = b.evo ? BOLT_STYLE.evo : BOLT_STYLE.base;
       const alpha = boltAlpha(b);
       const { path, forks, pts } = b;
@@ -288,50 +337,108 @@ export class Renderer {
     ctx.restore();
   }
 
-  draw(s: SimState, fx: Fx, o: DrawOptions): void {
+  /** 경기장 밖 배경과 바닥 타일. 불투명한 바닥에 가려질 배경은 칠하지 않는다. 변환은 바뀐 채로 남는다. */
+  private drawGround(tx: number, ty: number, scale: number): void {
     const ctx = this.ctx;
-    const a = o.alpha;
-    const p = s.player;
-    const camX = p.px + (p.x - p.px) * a + (Math.random() - 0.5) * fx.shake;
-    const camY = p.py + (p.y - p.py) * a + (Math.random() - 0.5) * fx.shake;
-    const scale = this.zoom * this.dpr;
-    const halfW = this.w / this.zoom / 2;
-    const halfH = this.h / this.zoom / 2;
-    const vx0 = camX - halfW - 60;
-    const vx1 = camX + halfW + 60;
-    const vy0 = camY - halfH - 60;
-    const vy1 = camY + halfH + 60;
+    const cw = this.canvas.width;
+    const ch = this.canvas.height;
+    const right = tx + ARENA * scale;
+    const bottom = ty + ARENA * scale;
 
+    if (tx > 0 || ty > 0 || right < cw || bottom < ch) {
+      let bg = this.abyssGrad;
+      if (!bg || this.abyssH !== ch) {
+        bg = ctx.createLinearGradient(0, 0, 0, ch);
+        bg.addColorStop(0, '#03040a');
+        bg.addColorStop(1, '#080a18');
+        this.abyssGrad = bg;
+        this.abyssH = ch;
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = bg;
+      // 바닥 밖으로 드러난 띠만 칠한다(경계 픽셀이 비지 않게 1px 겹친다)
+      if (tx > 0) ctx.fillRect(0, 0, Math.ceil(tx) + 1, ch);
+      if (ty > 0) ctx.fillRect(0, 0, cw, Math.ceil(ty) + 1);
+      if (right < cw) ctx.fillRect(Math.floor(right) - 1, 0, cw - Math.floor(right) + 1, ch);
+      if (bottom < ch) ctx.fillRect(0, Math.floor(bottom) - 1, cw, ch - Math.floor(bottom) + 1);
+
+      // 바깥 보라빛 오라 (프레임 바깥쪽으로 번지는 층). 안쪽 절반은 바닥이 덮는다.
+      ctx.setTransform(scale, 0, 0, scale, tx, ty);
+      ctx.strokeStyle = '#6e46e6';
+      for (let i = 0; i < 4; i++) {
+        const wdt = 20 + i * 36;
+        ctx.globalAlpha = 0.05 - i * 0.01;
+        ctx.lineWidth = wdt * 2;
+        ctx.strokeRect(0, 0, ARENA, ARENA);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    const floor = this.floor;
+    if (!floor || !floor.naturalWidth) {
+      ctx.setTransform(scale, 0, 0, scale, tx, ty);
+      ctx.fillStyle = '#0a0c16';
+      ctx.fillRect(0, 0, ARENA, ARENA);
+      return;
+    }
+    // 패턴 채우기는 화면 전체를 반복 셰이더로 칠해 모바일에서 비싸다. 보이는 타일만 그린다.
+    // 타일 경계를 기기 픽셀에 맞춰야 이음새가 생기지 않는다.
+    const tile = floor.naturalWidth;
+    const step = tile * scale;
+    const last = Math.ceil(ARENA / tile) - 1;
+    const i1 = Math.min(last, Math.floor((cw - tx) / step));
+    const j1 = Math.min(last, Math.floor((ch - ty) / step));
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
-    let bg = this.abyssGrad;
-    if (!bg || this.abyssH !== this.canvas.height) {
-      bg = ctx.createLinearGradient(0, 0, 0, this.canvas.height);
-      bg.addColorStop(0, '#03040a');
-      bg.addColorStop(1, '#080a18');
-      this.abyssGrad = bg;
-      this.abyssH = this.canvas.height;
-    }
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.setTransform(scale, 0, 0, scale, (this.w / 2) * this.dpr - camX * scale, (this.h / 2) * this.dpr - camY * scale);
-
-    // 바깥 보라빛 오라 (프레임 바깥쪽으로 번지는 층)
-    ctx.strokeStyle = '#6e46e6';
-    for (let i = 0; i < 4; i++) {
-      const wdt = 20 + i * 36;
-      ctx.globalAlpha = 0.05 - i * 0.01;
-      ctx.lineWidth = wdt * 2;
-      ctx.strokeRect(0, 0, ARENA, ARENA);
-    }
-    ctx.globalAlpha = 1;
-
-    // 바닥과 격자
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = this.floorPattern ?? '#0a0c16';
-    ctx.fillRect(0, 0, ARENA, ARENA);
+    for (let j = Math.max(0, Math.floor(-ty / step)); j <= j1; j++) {
+      const sh = Math.min(tile, ARENA - j * tile);
+      const y = Math.round(ty + j * step);
+      const h = Math.round(ty + (j * tile + sh) * scale) - y;
+      for (let i = Math.max(0, Math.floor(-tx / step)); i <= i1; i++) {
+        const sw = Math.min(tile, ARENA - i * tile);
+        const x = Math.round(tx + i * step);
+        ctx.drawImage(floor, 0, 0, sw, sh, x, y, Math.round(tx + (i * tile + sw) * scale) - x, h);
+      }
+    }
     ctx.imageSmoothingEnabled = true;
+  }
+
+  /** 비네트 + 피격/저체력 붉은 테두리. red는 0(평상시)~1. 변환은 단위 행렬로 남는다. */
+  private drawVignette(red: number): void {
+    if (!this.canvas.width || !this.canvas.height) return;
+    const ctx = this.ctx;
+    if (this.vignetteStale) {
+      bakeVignette(this.canvas, this.vignette, this.w, this.h, this.dpr, DARK_STOPS);
+      this.vignetteStale = false;
+    }
+    const alpha = red > 0 ? 0.55 + red * 0.3 : 0.55;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(this.vignette, 0, 0);
+    if (red > 0) {
+      if (this.vignetteRedStale) {
+        bakeVignette(this.canvas, this.vignetteRed, this.w, this.h, this.dpr, RED_STOPS);
+        this.vignetteRedStale = false;
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = (Math.round(120 + 135 * red) / 255) * alpha;
+      ctx.drawImage(this.vignetteRed, 0, 0);
+      const blue = Math.round(30 * red);
+      if (blue > 0) {
+        if (this.vignetteBlueStale) {
+          bakeVignette(this.canvas, this.vignetteBlue, this.w, this.h, this.dpr, BLUE_STOPS);
+          this.vignetteBlueStale = false;
+        }
+        ctx.globalAlpha = (blue / 255) * alpha;
+        ctx.drawImage(this.vignetteBlue, 0, 0);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawArenaMarks(vx0: number, vx1: number, vy0: number, vy1: number, time: number): void {
+    const ctx = this.ctx;
     ctx.beginPath();
     const gx0 = Math.max(0, Math.floor(vx0 / 80) * 80);
     const gy0 = Math.max(0, Math.floor(vy0 / 80) * 80);
@@ -389,7 +496,7 @@ export class Renderer {
     const reduced = this.reducedMotion.matches;
     ctx.fillStyle = '#9aa8ff';
     for (let i = 0; i < MOTE_COUNT; i++) {
-      const m = computeMote(i, o.time, ARENA, reduced, this.mote);
+      const m = computeMote(i, time, ARENA, reduced, this.mote);
       if (m.x < vx0 || m.x > vx1 || m.y < vy0 || m.y > vy1) continue;
       ctx.globalAlpha = m.alpha;
       ctx.beginPath();
@@ -401,23 +508,32 @@ export class Renderer {
     ctx.strokeStyle = '#5468ff';
     ctx.lineWidth = 4;
     ctx.strokeRect(0, 0, ARENA, ARENA);
+  }
 
-    // ── 위험 예고 (바닥에 깔리는 표시) ──
-    for (const e of s.enemies) {
+  private drawTelegraphs(
+    enemies: SimState['enemies'], vx0: number, vx1: number, vy0: number, vy1: number, a: number, time: number,
+  ): void {
+    const ctx = this.ctx;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
       if (e.x < vx0 - 200 || e.x > vx1 + 200 || e.y < vy0 - 200 || e.y > vy1 + 200) continue;
       const x = e.px + (e.x - e.px) * a;
       const y = e.py + (e.y - e.py) * a;
       if (e.kind === Kind.Bomber && e.mode === 1) {
         // 도화선: 폭발 범위를 채워 가며, 끝에 가까울수록 빠르게 깜빡인다
         const t = 1 - e.timer / BOMBER.fuse;
-        const blink = Math.sin(o.time * (10 + t * 30)) > 0 ? 1 : 0.6;
+        const blink = Math.sin(time * (10 + t * 30)) > 0 ? 1 : 0.6;
         ctx.beginPath();
         ctx.arc(x, y, BOMBER.radius, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255,90,40,${(0.08 + t * 0.22) * blink})`;
+        // 색은 고정하고 투명도만 globalAlpha로 바꿔 문자열 생성을 피한다
+        ctx.fillStyle = '#ff5a28';
+        ctx.globalAlpha = (0.08 + t * 0.22) * blink;
         ctx.fill();
-        ctx.strokeStyle = `rgba(255,120,60,${0.5 + t * 0.5})`;
+        ctx.strokeStyle = '#ff783c';
+        ctx.globalAlpha = 0.5 + t * 0.5;
         ctx.lineWidth = 2;
         ctx.stroke();
+        ctx.globalAlpha = 1;
         ctx.beginPath();
         ctx.arc(x, y, BOMBER.radius * t, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(255,140,60,0.18)';
@@ -429,55 +545,73 @@ export class Renderer {
         ctx.save();
         ctx.translate(x, y);
         ctx.transform(e.ax, e.ay, -e.ay, e.ax, 0, 0);
-        ctx.fillStyle = locked ? 'rgba(255,60,120,0.32)' : `rgba(255,80,200,${0.1 + 0.08 * Math.sin(o.time * 20)})`;
+        ctx.fillStyle = locked ? '#ff3c78' : '#ff50c8';
+        ctx.globalAlpha = locked ? 0.32 : 0.1 + 0.08 * Math.sin(time * 20);
         ctx.fillRect(0, -e.r, len, e.r * 2);
         ctx.restore();
       }
     }
+  }
 
-    // ── 가산 합성 레이어: 빛 번짐 ──
+  private drawGlowLayer(
+    s: SimState, fx: Fx, o: DrawOptions,
+    vx0: number, vx1: number, vy0: number, vy1: number, a: number,
+    px: number, py: number, count: number,
+    bladeCount: number, radius: number, tempest: boolean,
+  ): void {
+    const ctx = this.ctx;
     ctx.globalCompositeOperation = 'lighter';
 
-    for (const g of s.gems) {
+    const gems = s.gems;
+    const glowGem = this.glowGem.source!;
+    for (let i = 0; i < gems.length; i++) {
+      const g = gems[i];
       if (g.x < vx0 || g.x > vx1 || g.y < vy0 || g.y > vy1) continue;
       const x = g.px + (g.x - g.px) * a;
       const y = g.py + (g.y - g.py) * a;
       const sz = g.value >= 3 ? 26 : 18;
-      ctx.drawImage(this.glowGem.source!, x - sz / 2, y - sz / 2, sz, sz);
+      ctx.drawImage(glowGem, x - sz / 2, y - sz / 2, sz, sz);
     }
 
-    this.drawn = 0;
-    for (const e of s.enemies) {
-      if (e.x < vx0 || e.x > vx1 || e.y < vy0 || e.y > vy1) continue;
-      const x = e.px + (e.x - e.px) * a;
-      const y = e.py + (e.y - e.py) * a;
+    const { seen, seenX, seenY } = this;
+    const enemies = s.enemies;
+    const glowElite = this.glowElite.source!;
+    for (let n = 0; n < count; n++) {
+      const e = enemies[seen[n]];
+      const x = seenX[n];
+      const y = seenY[n];
       const sz = e.r * 4.6;
       ctx.drawImage(this.glows[e.kind].source!, x - sz / 2, y - sz / 2, sz, sz);
       if (e.elite) {
         const es = e.r * (5.5 + 0.6 * Math.sin(o.time * 5));
-        ctx.drawImage(this.glowElite.source!, x - es / 2, y - es / 2, es, es);
+        ctx.drawImage(glowElite, x - es / 2, y - es / 2, es, es);
       }
-      this.drawn++;
     }
 
     // 보물 상자
-    for (const c of s.chests) {
+    const chests = s.chests;
+    for (let i = 0; i < chests.length; i++) {
+      const c = chests[i];
       const sz = 70 + 10 * Math.sin(o.time * 4);
-      ctx.drawImage(this.glowElite.source!, c.x - sz / 2, c.y - sz / 2, sz, sz);
+      ctx.drawImage(glowElite, c.x - sz / 2, c.y - sz / 2, sz, sz);
     }
 
     // 플레이어 탄환: 진행 방향 반대로 꼬리를 그린다 (태양창은 빛을 두른다)
     const lance = s.levels[Up.SunLance] > 0;
+    const bullets = s.bullets;
     if (lance) {
-      for (const b of s.bullets) {
+      const glowLance = this.glowLance.source!;
+      for (let i = 0; i < bullets.length; i++) {
+        const b = bullets[i];
         if (b.hostile) continue;
         const x = b.px + (b.x - b.px) * a;
         const y = b.py + (b.y - b.py) * a;
-        ctx.drawImage(this.glowLance.source!, x - 16, y - 16, 32, 32);
+        ctx.drawImage(glowLance, x - 16, y - 16, 32, 32);
       }
     }
     ctx.beginPath();
-    for (const b of s.bullets) {
+    for (let i = 0; i < bullets.length; i++) {
+      const b = bullets[i];
       if (b.hostile) continue;
       const x = b.px + (b.x - b.px) * a;
       const y = b.py + (b.y - b.py) * a;
@@ -489,34 +623,32 @@ export class Renderer {
     ctx.lineCap = 'round';
     ctx.stroke();
 
-    for (const b of s.bullets) {
+    const glowHostile = this.glowHostile.source!;
+    for (let i = 0; i < bullets.length; i++) {
+      const b = bullets[i];
       if (!b.hostile || b.x < vx0 || b.x > vx1 || b.y < vy0 || b.y > vy1) continue;
       const x = b.px + (b.x - b.px) * a;
       const y = b.py + (b.y - b.py) * a;
-      ctx.drawImage(this.glowHostile.source!, x - 14, y - 14, 28, 28);
+      ctx.drawImage(glowHostile, x - 14, y - 14, 28, 28);
     }
 
-    const px = p.px + (p.x - p.px) * a;
-    const py = p.py + (p.y - p.py) * a;
-
     // 공전 칼날
-    const bladeCount = orbitBlades(s, this.blades);
-    const radius = orbitRadius(s);
-    const tempest = s.levels[Up.Tempest] > 0;
     if (bladeCount > 0 && o.showPlayer) {
       ctx.beginPath();
       ctx.arc(px, py, radius, 0, Math.PI * 2);
       ctx.strokeStyle = tempest ? 'rgba(79,217,255,0.28)' : 'rgba(127,227,255,0.10)';
       ctx.lineWidth = 2;
       ctx.stroke();
+      const glowBlade = this.glowBlade.source!;
       for (let i = 0; i < bladeCount; i++) {
         const bx = px + this.blades[i * 2] * radius;
         const by = py + this.blades[i * 2 + 1] * radius;
-        ctx.drawImage(this.glowBlade.source!, bx - 30, by - 30, 60, 60);
+        ctx.drawImage(glowBlade, bx - 30, by - 30, 60, 60);
       }
     }
 
-    for (const r of fx.rings) {
+    for (let i = 0; i < fx.rings.length; i++) {
+      const r = fx.rings[i];
       const t = 1 - r.life / r.max;
       ctx.beginPath();
       ctx.arc(r.x, r.y, r.r * (0.25 + 0.75 * t), 0, Math.PI * 2);
@@ -527,70 +659,102 @@ export class Renderer {
     }
     ctx.globalAlpha = 1;
 
-    for (const q of fx.particles) {
+    let lastColor = '';
+    for (let i = 0; i < fx.particles.length; i++) {
+      const q = fx.particles[i];
       ctx.globalAlpha = q.life / q.max;
-      ctx.fillStyle = q.color;
+      if (q.color !== lastColor) {
+        ctx.fillStyle = q.color;
+        lastColor = q.color;
+      }
       ctx.fillRect(q.x - q.size / 2, q.y - q.size / 2, q.size, q.size);
     }
     ctx.globalAlpha = 1;
 
     if (o.showPlayer) {
-      const gs = p.dashT > 0 ? 150 : 110;
+      const gs = s.player.dashT > 0 ? 150 : 110;
       ctx.drawImage(this.glowPlayer.source!, px - gs / 2, py - gs / 2, gs, gs);
     }
+  }
 
-    // ── 일반 합성 레이어: 선명한 외곽선 ──
-    ctx.globalCompositeOperation = 'source-over';
-
-    ctx.beginPath();
-    for (const g of s.gems) {
-      if (g.x < vx0 || g.x > vx1 || g.y < vy0 || g.y > vy1) continue;
-      const x = g.px + (g.x - g.px) * a;
-      const y = g.py + (g.y - g.py) * a;
-      const r = g.value >= 3 ? 6 : 4;
-      ctx.moveTo(x, y - r);
-      ctx.lineTo(x + r, y);
-      ctx.lineTo(x, y + r);
-      ctx.lineTo(x - r, y);
-      ctx.closePath();
-    }
-    ctx.fillStyle = '#b9ffe9';
-    ctx.fill();
+  private drawEnemiesAndDecor(
+    enemies: SimState['enemies'], px: number, py: number, time: number,
+    count: number, seenMask: number, tx: number, ty: number, scale: number,
+  ): void {
+    const ctx = this.ctx;
+    const { seen, seenX, seenY, seenKey } = this;
+    const spin = time * 0.8;
+    const spinCos = Math.cos(spin);
+    const spinSin = Math.sin(spin);
+    let spriteTransformDirty = false;
 
     // 도형으로 그리는 적은 종류별 한 경로에 모은다.
-    const spin = o.time * 0.8;
     for (let kind = 0; kind < SHAPES.length; kind++) {
       const shape = SHAPES[kind];
       const sprite = this.enemySprites[kind];
       for (let pass = 0; pass < 2; pass++) {
-        let any = false;
+        const key = kind * 2 + pass;
+        if (!(seenMask & (1 << key))) continue;
+
+        if (sprite.flash.source) {
+          const image = pass === 1 ? sprite.flash.source : sprite.image;
+          const spriteScale = sprite.scale;
+          const pivot = sprite.pivot;
+          spriteTransformDirty = true;
+          for (let n = 0; n < count; n++) {
+            if (seenKey[n] !== key) continue;
+            const e = enemies[seen[n]];
+            const x = seenX[n];
+            const y = seenY[n];
+            let ux = 1;
+            let uy = 0;
+            if (kind === Kind.Boss) {
+              ux = e.mode === 0 ? spinCos : e.ax;
+              uy = e.mode === 0 ? spinSin : e.ay;
+            } else if (kind !== Kind.Tank) {
+              const dx = px - x;
+              const dy = py - y;
+              const d = Math.sqrt(dx * dx + dy * dy); // Math.hypot은 호출마다 할당한다
+              if (d > 0) {
+                ux = dx / d;
+                uy = dy / d;
+              }
+            }
+            const a1 = scale * ux;
+            const b1 = scale * uy;
+            ctx.setTransform(a1, b1, -b1, a1, tx + scale * x, ty + scale * y);
+            const size = e.r * spriteScale;
+            // 비대칭 스프라이트의 코어가 충돌 중심에 놓이도록 보정한다.
+            ctx.drawImage(image, -size * pivot, -size * 0.5, size, size);
+          }
+          continue;
+        }
+
+        if (spriteTransformDirty) {
+          ctx.setTransform(scale, 0, 0, scale, tx, ty);
+          spriteTransformDirty = false;
+        }
         ctx.beginPath();
-        for (const e of s.enemies) {
-          if (e.kind !== kind || e.flash > 0 !== (pass === 1)) continue;
-          if (e.x < vx0 || e.x > vx1 || e.y < vy0 || e.y > vy1) continue;
-          const x = e.px + (e.x - e.px) * a;
-          const y = e.py + (e.y - e.py) * a;
+        for (let n = 0; n < count; n++) {
+          if (seenKey[n] !== key) continue;
+          const e = enemies[seen[n]];
+          const x = seenX[n];
+          const y = seenY[n];
           let ux = 1;
           let uy = 0;
           if (kind === Kind.Boss) {
-            ux = e.mode === 0 ? Math.cos(spin) : e.ax;
-            uy = e.mode === 0 ? Math.sin(spin) : e.ay;
+            ux = e.mode === 0 ? spinCos : e.ax;
+            uy = e.mode === 0 ? spinSin : e.ay;
           } else if (kind !== Kind.Tank) {
             const dx = px - x;
             const dy = py - y;
-            const d = Math.hypot(dx, dy);
+            const d = Math.sqrt(dx * dx + dy * dy);
             if (d > 0) {
               ux = dx / d;
               uy = dy / d;
             }
           }
           const r = e.r;
-          if (sprite.flash.source) {
-            const image = pass === 1 ? sprite.flash.source : sprite.image;
-            // 비대칭 스프라이트의 코어가 충돌 중심에 놓이도록 보정한다.
-            drawSprite(ctx, image, x, y, ux, uy, r * sprite.scale, sprite.pivot);
-            continue;
-          }
           for (let i = 0; i < shape.length; i += 2) {
             const lx = shape[i] * r;
             const ly = shape[i + 1] * r;
@@ -600,14 +764,12 @@ export class Renderer {
             else ctx.lineTo(wx, wy);
           }
           ctx.closePath();
-          any = true;
         }
-        if (!any) continue;
         if (pass === 1) {
           ctx.fillStyle = '#ffffff';
           ctx.fill();
         } else {
-          ctx.fillStyle = KIND_COLOR[kind] + '3a';
+          ctx.fillStyle = KIND_FILL[kind];
           ctx.fill();
           ctx.strokeStyle = KIND_COLOR[kind];
           ctx.lineWidth = kind === Kind.Boss ? 4 : 2;
@@ -617,11 +779,15 @@ export class Renderer {
       }
     }
 
+    if (spriteTransformDirty) {
+      ctx.setTransform(scale, 0, 0, scale, tx, ty);
+    }
+
     // 엘리트 금테, 마비 표시, 체력이 깎인 탱크·엘리트의 체력 바
-    for (const e of s.enemies) {
-      if (e.x < vx0 || e.x > vx1 || e.y < vy0 || e.y > vy1) continue;
-      const x = e.px + (e.x - e.px) * a;
-      const y = e.py + (e.y - e.py) * a;
+    for (let n = 0; n < count; n++) {
+      const e = enemies[seen[n]];
+      const x = seenX[n];
+      const y = seenY[n];
       if (e.elite) {
         ctx.beginPath();
         ctx.arc(x, y, e.r + 6, 0, Math.PI * 2);
@@ -634,9 +800,9 @@ export class Renderer {
         ctx.arc(x, y, e.r + 3, 0, Math.PI * 2);
         ctx.strokeStyle = 'rgba(255,247,176,0.85)';
         ctx.lineWidth = 1.5;
-        ctx.setLineDash([3, 4]);
+        ctx.setLineDash(STUN_DASH);
         ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.setLineDash(NO_DASH);
       }
       if (e.kind !== Kind.Tank || e.hp >= e.maxHp) continue;
       const w = e.elite ? 60 : 36;
@@ -645,12 +811,17 @@ export class Renderer {
       ctx.fillStyle = e.elite ? ELITE_COLOR : KIND_COLOR[Kind.Tank];
       ctx.fillRect(x - w / 2, y - e.r - 12, w * Math.max(0, e.hp / e.maxHp), e.elite ? 6 : 4);
     }
+  }
 
-    // 적 위에 그려야 어느 대상에 꽂혔는지 보인다
-    this.drawBolts(fx);
-
-    // 보물 상자 본체
-    for (const c of s.chests) {
+  private drawForeground(
+    s: SimState, fx: Fx, o: DrawOptions,
+    vx0: number, vx1: number, vy0: number, vy1: number, a: number,
+    px: number, py: number, bladeCount: number, radius: number, tempest: boolean,
+  ): void {
+    const ctx = this.ctx;
+    const chests = s.chests;
+    for (let i = 0; i < chests.length; i++) {
+      const c = chests[i];
       const bob = Math.sin(o.time * 4) * 2;
       ctx.fillStyle = '#5a3b10';
       ctx.fillRect(c.x - 12, c.y - 9 + bob, 24, 18);
@@ -662,8 +833,10 @@ export class Renderer {
       ctx.fillRect(c.x - 2.5, c.y - 4 + bob, 5, 7);
     }
 
+    const bullets = s.bullets;
     ctx.beginPath();
-    for (const b of s.bullets) {
+    for (let i = 0; i < bullets.length; i++) {
+      const b = bullets[i];
       if (!b.hostile || b.x < vx0 || b.x > vx1 || b.y < vy0 || b.y > vy1) continue;
       const x = b.px + (b.x - b.px) * a;
       const y = b.py + (b.y - b.py) * a;
@@ -685,6 +858,7 @@ export class Renderer {
       ctx.fill();
     }
 
+    const p = s.player;
     if (o.showPlayer) {
       // 피격 무적 중에는 깜빡인다
       const blink = p.iframes > 0 && Math.floor(o.time * 20) % 2 === 0;
@@ -713,21 +887,37 @@ export class Renderer {
 
     if (fx.texts.length) {
       ctx.textAlign = 'center';
-      for (const t of fx.texts) {
+      let lastSize = -1;
+      let lastColor = '';
+      for (let i = 0; i < fx.texts.length; i++) {
+        const t = fx.texts[i];
         ctx.globalAlpha = Math.min(1, t.life * 3);
-        ctx.font = `700 ${t.size}px system-ui, sans-serif`;
-        ctx.fillStyle = t.color;
+        if (t.size !== lastSize) {
+          ctx.font = fontFor(t.size);
+          lastSize = t.size;
+        }
+        if (t.color !== lastColor) {
+          ctx.fillStyle = t.color;
+          lastColor = t.color;
+        }
         ctx.fillText(t.text, t.x, t.y);
       }
       ctx.globalAlpha = 1;
     }
+  }
 
-    // ── 화면 고정 레이어 ──
+  private drawHudOverlay(
+    s: SimState, fx: Fx, o: DrawOptions,
+    px: number, py: number, halfW: number, halfH: number,
+  ): void {
+    const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     // 화면 밖 보스 방향 표시
+    const enemies = s.enemies;
     if (s.bossSpawned && o.showPlayer) {
-      for (const e of s.enemies) {
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
         if (e.kind !== Kind.Boss) continue;
         const dx = e.x - px;
         const dy = e.y - py;
@@ -749,18 +939,99 @@ export class Renderer {
       }
     }
 
-    // 비네트 + 피격/저체력 붉은 테두리
+    const p = s.player;
     const lowHp = o.showPlayer && p.hp > 0 && p.hp < p.maxHp * 0.3 ? 0.25 + 0.12 * Math.sin(o.time * 6) : 0;
-    const red = Math.max(fx.hurt * 0.6, lowHp);
-    const vg = ctx.createRadialGradient(this.w / 2, this.h / 2, Math.min(this.w, this.h) * 0.35, this.w / 2, this.h / 2, Math.max(this.w, this.h) * 0.75);
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, red > 0 ? `rgba(${Math.round(120 + 135 * red)},0,${Math.round(30 * red)},${0.55 + red * 0.3})` : 'rgba(0,0,0,0.55)');
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, this.w, this.h);
+    this.drawVignette(Math.max(fx.hurt * 0.6, lowHp));
 
     if (fx.flash > 0) {
-      ctx.fillStyle = `rgba(255,255,255,${fx.flash * 0.5})`;
-      ctx.fillRect(0, 0, this.w, this.h);
+      ctx.fillStyle = '#fff';
+      ctx.globalAlpha = fx.flash * 0.5;
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.globalAlpha = 1;
     }
+  }
+
+  draw(s: SimState, fx: Fx, o: DrawOptions): void {
+    if (Math.min(window.devicePixelRatio || 1, 2) !== this.dpr) this.resize();
+    const ctx = this.ctx;
+    const a = o.alpha;
+    const p = s.player;
+    const camX = p.px + (p.x - p.px) * a + (Math.random() - 0.5) * fx.shake;
+    const camY = p.py + (p.y - p.py) * a + (Math.random() - 0.5) * fx.shake;
+    const scale = this.zoom * this.dpr;
+    const halfW = this.w / this.zoom / 2;
+    const halfH = this.h / this.zoom / 2;
+    const vx0 = camX - halfW - 60;
+    const vx1 = camX + halfW + 60;
+    const vy0 = camY - halfH - 60;
+    const vy1 = camY + halfH + 60;
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    const tx = (this.w / 2) * this.dpr - camX * scale;
+    const ty = (this.h / 2) * this.dpr - camY * scale;
+    this.drawGround(tx, ty, scale);
+    ctx.setTransform(scale, 0, 0, scale, tx, ty);
+
+    this.drawArenaMarks(vx0, vx1, vy0, vy1, o.time);
+    const enemies = s.enemies;
+    this.drawTelegraphs(enemies, vx0, vx1, vy0, vy1, a, o.time);
+
+    // 화면 안의 적을 한 번만 골라 아래 레이어들이 함께 쓴다
+    if (enemies.length > this.seen.length) {
+      this.seen = new Int32Array(enemies.length * 2);
+      this.seenX = new Float64Array(enemies.length * 2);
+      this.seenY = new Float64Array(enemies.length * 2);
+      this.seenKey = new Uint8Array(enemies.length * 2);
+    }
+    const { seen, seenX, seenY, seenKey } = this;
+    let count = 0;
+    let seenMask = 0;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.x < vx0 || e.x > vx1 || e.y < vy0 || e.y > vy1) continue;
+      seen[count] = i;
+      seenX[count] = e.px + (e.x - e.px) * a;
+      seenY[count] = e.py + (e.y - e.py) * a;
+      const key = e.kind * 2 + (e.flash > 0 ? 1 : 0);
+      seenKey[count] = key;
+      seenMask |= 1 << key;
+      count++;
+    }
+    this.drawn = count;
+
+    const px = p.px + (p.x - p.px) * a;
+    const py = p.py + (p.y - p.py) * a;
+    const bladeCount = orbitBlades(s, this.blades);
+    const radius = orbitRadius(s);
+    const tempest = s.levels[Up.Tempest] > 0;
+
+    this.drawGlowLayer(s, fx, o, vx0, vx1, vy0, vy1, a, px, py, count, bladeCount, radius, tempest);
+
+    // ── 일반 합성 레이어: 선명한 외곽선 ──
+    ctx.globalCompositeOperation = 'source-over';
+
+    ctx.beginPath();
+    const gems = s.gems;
+    for (let i = 0; i < gems.length; i++) {
+      const g = gems[i];
+      if (g.x < vx0 || g.x > vx1 || g.y < vy0 || g.y > vy1) continue;
+      const x = g.px + (g.x - g.px) * a;
+      const y = g.py + (g.y - g.py) * a;
+      const r = g.value >= 3 ? 6 : 4;
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r, y);
+      ctx.lineTo(x, y + r);
+      ctx.lineTo(x - r, y);
+      ctx.closePath();
+    }
+    ctx.fillStyle = '#b9ffe9';
+    ctx.fill();
+
+    this.drawEnemiesAndDecor(enemies, px, py, o.time, count, seenMask, tx, ty, scale);
+    // 적 위에 그려야 어느 대상에 꽂혔는지 보인다
+    this.drawBolts(fx);
+    this.drawForeground(s, fx, o, vx0, vx1, vy0, vy1, a, px, py, bladeCount, radius, tempest);
+    this.drawHudOverlay(s, fx, o, px, py, halfW, halfH);
   }
 }

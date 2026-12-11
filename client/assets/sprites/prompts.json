@@ -29,8 +29,17 @@
     },
     {
       "key": "arena-floor",
-      "prompt": "Use case: stylized-concept. Asset type: one seamless repeating top-down floor texture for LAST EMBER, a neon arcade survival game. A square texture made of nearly black deep-navy matte stone or alloy with extremely subtle broad polygonal wear and a few very faint blue cracks. Flat orthographic directly overhead, perfectly uniform illumination, no gradients, no vignette, no center motif, no directional lighting. Low contrast, dark values approximately #080b13 through #101827. Seamless/tileable on all four edges with matching edges. Mostly broad quiet flat areas, sparing surface variation that stays unobtrusive at 512px tile size. Intended beneath many tiny glowing orange, magenta and turquoise gameplay objects. No grid lines, symbols, writing, floor props, walls, bright highlights, particles, holes, raised objects, borders or watermark. Fill the complete opaque square.",
-      "transparent_background": false
+      "generator": "Nano Banana (image-generator)",
+      "prompt": "1:1 square (1024x1024) seamless orthographic top-down game floor texture for LAST EMBER matching last-ember-cover.png. Interlocking irregular dark obsidian and volcanic basalt slabs mixed with recessed angular ancient alloy channels and crisp carved bevels. Midnight-indigo and dark charcoal stone (#090d1a to #172038), deep seams (#05070f), cool slate facet lips (#202f52), and very sparse subtle dormant ember heat micro-cracks (#4a1f14 to #783018). Flat uniform overhead illumination, seamless wrap-around tileable on all 4 edges, no vignette, no center motif, no perspective, no grid lines, no text or watermarks.",
+      "transparent_background": false,
+      "processing": "Luminance scaled 0.82x and periodic boundary residual smoothed (edgeLR/edgeTB 0.00). Runtime: periodic bicubic downscale to 512x512, quantized to 256-color opaque indexed PNG (PSNR 51.00 dB)."
+    },
+    {
+      "key": "menu-bg",
+      "generator": "Nano Banana (image-generator)",
+      "prompt": "Wide 16:9 full-bleed videogame title/menu background painting for LAST EMBER matching last-ember-cover.png. Abyssal volcanic obsidian sanctum overlooking a dark midnight-navy chasm: ruined monolithic basalt arches and shattered geometric pillars framing a dark fractured stone causeway with narrow glowing ember fissures and sparse drifting orange sparks rising toward a distant hollow violet-magenta abyssal rift on the center horizon. Left and right thirds kept deep, calm low-contrast midnight-obsidian shadow masses for two side-by-side menu panels. No text, logo, characters, UI, or watermarks.",
+      "transparent_background": false,
+      "processing": "1344x756 full-quality RGB PNG original; runtime JPEG encoded at quality 90 (107,176 bytes)."
     }
   ]
 }

@@ -1,8 +1,8 @@
 // Web Audio 효과음과 음악. 경고음, 천둥, 배경음은 파일로 재생하고 나머지는 실시간 합성한다.
 // 같은 소리가 한 프레임에 수십 번 울리지 않도록 소리별 최소 간격을 둔다.
 
-import fuseUrl from '../assets/audio/bomber-fuse.wav';
-import chargeUrl from '../assets/audio/boss-charge.wav';
+import fuseUrl from '../assets/audio/bomber-fuse.mp3';
+import chargeUrl from '../assets/audio/boss-charge.mp3';
 import musicUrl from '../assets/audio/arena-loop.mp3';
 import thunderUrl from '../assets/audio/chain-thunder.mp3';
 

@@ -6,6 +6,8 @@ import chargeUrl from '../assets/audio/boss-charge.wav';
 import musicUrl from '../assets/audio/arena-loop.mp3';
 import thunderUrl from '../assets/audio/chain-thunder.mp3';
 
+import { playChain } from './chainAudio';
+
 type Wave = OscillatorType;
 const SFX_URLS = { fuse: fuseUrl, charge: chargeUrl, thunder: thunderUrl };
 type Sample = keyof typeof SFX_URLS;
@@ -118,9 +120,9 @@ export class Sfx {
     osc.stop(t + dur + 0.02);
   }
 
-  private hiss(dur: number, vol: number, freq: number, q = 1): void {
+  private hiss(dur: number, vol: number, freq: number, q = 1, delay = 0): void {
     const ctx = this.ctx!;
-    const t = ctx.currentTime;
+    const t = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
     const filter = ctx.createBiquadFilter();
@@ -171,26 +173,19 @@ export class Sfx {
       this.hiss(0.3, 0.1, 500, 0.4);
     }
   }
-  chain(): void {
-    if (!this.gate('chain', 0.38)) return;
-    const buffer = this.samples.thunder;
-    if (!buffer) {
-      this.hiss(0.12, 0.14, 5200, 2);
-      this.tone('sawtooth', 1500, 280, 0.1, 0.04);
-      return;
-    }
-    const ctx = this.ctx!;
-    const at = ctx.currentTime;
-    const length = Math.min(buffer.duration, 0.68);
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.42, at);
-    // 타격은 즉시 들리고 잔향은 빠르게 줄여 연속 발동 시 다른 효과음을 덮지 않는다.
-    gain.gain.setValueAtTime(0.42, at + length * 0.3);
-    gain.gain.exponentialRampToValueAtTime(0.001, at + length);
-    source.connect(gain).connect(this.master!);
-    source.start(at, 0, length);
+  chain(evo = false, hops = 1): void {
+    if (!this.gate('chain', evo ? 0.24 : 0.14)) return;
+    playChain(
+      {
+        ctx: this.ctx!,
+        master: this.master!,
+        thunder: this.samples.thunder,
+        tone: (type, f0, f1, dur, vol, delay) => this.tone(type, f0, f1, dur, vol, delay),
+        hiss: (dur, vol, freq, q, delay) => this.hiss(dur, vol, freq, q, delay),
+      },
+      evo,
+      hops,
+    );
   }
   enemyShoot(): void {
     if (this.gate('eshoot', 0.12)) this.tone('square', 240, 160, 0.1, 0.04);

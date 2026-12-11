@@ -402,7 +402,7 @@ function handleEvents(events: SimEvent[]): void {
         break;
       case 'chain':
         fx.bolt(ev.pts, ev.evo);
-        if (!quiet) sfx.chain();
+        if (!quiet) sfx.chain(ev.evo, Math.max(1, (ev.pts.length - 2) / 2));
         break;
       case 'blast':
         fx.ring(ev.x, ev.y, ev.r, ev.hostile ? '#ff6b3d' : '#ffd23f', 0.3);

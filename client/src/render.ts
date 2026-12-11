@@ -56,9 +56,15 @@ interface Baked {
 
 function bake(canvas: HTMLCanvasElement, into: Baked = { source: null }): Baked {
   into.source = canvas;
-  const image = new Image();
-  image.src = canvas.toDataURL();
-  image.decode().then(() => { into.source = image; }, () => {});
+  // toDataURL()/decode()는 동기 예외(오염된 캔버스의 SecurityError 등)를 던질 수 있다.
+  // 어떤 실패든 원본 캔버스가 소스로 남도록 한다.
+  try {
+    const image = new Image();
+    image.src = canvas.toDataURL();
+    image.decode().then(() => { into.source = image; }, () => {});
+  } catch {
+    // 캔버스 폴백 유지
+  }
   return into;
 }
 

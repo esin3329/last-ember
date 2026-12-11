@@ -122,9 +122,10 @@ function bakeVignette(
 }
 
 // 투명 → 색(알파 A)의 그라디언트는 위치 t에서 배경 × (1 − A·t) + 색 × A·t² 이 된다(캔버스는 알파를 곱하지 않고 보간).
-// 어두운 층(알파 t)과 붉은 층(알파 t², 가산 합성)을 한 번씩 구워 두면, 피격·저체력의 세기는 globalAlpha만으로 바뀐다.
+// 어두운 층(알파 t)과 빨강·파랑 층(알파 t², 가산 합성)을 한 번씩 구워 두면, 피격·저체력의 색과 세기는 globalAlpha만으로 정확히 재현된다.
 const DARK_STOPS = [[0, 'rgba(0,0,0,0)'], [1, '#000']] as const;
-const RED_STOPS = Array.from({ length: 17 }, (_, i) => [i / 16, `rgba(255,0,18,${(i / 16) ** 2})`] as const);
+const RED_STOPS = Array.from({ length: 17 }, (_, i) => [i / 16, `rgba(255,0,0,${(i / 16) ** 2})`] as const);
+const BLUE_STOPS = Array.from({ length: 17 }, (_, i) => [i / 16, `rgba(0,0,255,${(i / 16) ** 2})`] as const);
 
 function drawSprite(
   ctx: CanvasRenderingContext2D, image: CanvasImageSource,
@@ -202,11 +203,13 @@ export class Renderer {
     { ...loadSprite(bomberUrl), scale: 2.5, pivot: 0.5 },
   ];
   private floor: HTMLImageElement | null = null; // 디코드를 마친 바닥 타일
-  // 화면 크기·DPR이 바뀔 때만 다시 굽는 비네트 층. 붉은 층은 처음 필요할 때 굽는다.
+  // 화면 크기·DPR이 바뀔 때만 다시 굽는 비네트 층. 빨강·파랑 층은 처음 필요할 때 굽는다.
   private vignette = document.createElement('canvas');
   private vignetteRed = document.createElement('canvas');
+  private vignetteBlue = document.createElement('canvas');
   private vignetteStale = true;
   private vignetteRedStale = true;
+  private vignetteBlueStale = true;
   // 이번 프레임에 화면 안에 있는 적: 배열 번호, 보간 좌표, 종류×2+피격 여부
   private seen = new Int32Array(MAX_ENEMIES);
   private seenX = new Float64Array(MAX_ENEMIES);
@@ -227,6 +230,7 @@ export class Renderer {
     // GPU가 컨텍스트를 잃으면 캐시 캔버스가 비므로 다시 굽는다
     this.vignette.addEventListener('contextrestored', () => { this.vignetteStale = true; });
     this.vignetteRed.addEventListener('contextrestored', () => { this.vignetteRedStale = true; });
+    this.vignetteBlue.addEventListener('contextrestored', () => { this.vignetteBlueStale = true; });
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -243,7 +247,7 @@ export class Renderer {
     this.h = h;
     this.canvas.width = cw;
     this.canvas.height = ch;
-    this.vignetteStale = this.vignetteRedStale = true;
+    this.vignetteStale = this.vignetteRedStale = this.vignetteBlueStale = true;
     // 화면 비율이 달라도 보이는 월드 범위가 1200x700(세로 화면은 700x1200)을 넘지 않게 한다.
     // 대각선 절반이 스폰 링 반지름(720)보다 짧아서 적이 화면 안에서 생겨나 보이지 않는다.
     this.zoom = w >= h ? Math.max(w / 1200, h / 700) : Math.max(w / 700, h / 1200);
@@ -419,6 +423,15 @@ export class Renderer {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = (Math.round(120 + 135 * red) / 255) * alpha;
       ctx.drawImage(this.vignetteRed, 0, 0);
+      const blue = Math.round(30 * red);
+      if (blue > 0) {
+        if (this.vignetteBlueStale) {
+          bakeVignette(this.canvas, this.vignetteBlue, this.w, this.h, this.dpr, BLUE_STOPS);
+          this.vignetteBlueStale = false;
+        }
+        ctx.globalAlpha = (blue / 255) * alpha;
+        ctx.drawImage(this.vignetteBlue, 0, 0);
+      }
       ctx.globalCompositeOperation = 'source-over';
     }
     ctx.globalAlpha = 1;
